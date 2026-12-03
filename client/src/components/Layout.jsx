@@ -1,5 +1,6 @@
 import Logo from './Logo.jsx';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { LayoutDashboard, Clock, Timer as TimerIcon, ClipboardCheck, BookOpen, Users, Swords, LogOut, ShieldCheck, Settings, Sun, Moon, PanelLeftClose, PanelLeftOpen, Building2, ClipboardList, CircleHelp, NotebookPen, GraduationCap, School, FileCheck2, Megaphone, ArrowRightLeft, UserCheck, History as HistoryIcon, Palette, Wallet } from 'lucide-react';
 import clsx from 'clsx';
@@ -51,8 +52,19 @@ const itemCls = (isActive, collapsed) => clsx('relative flex items-center gap-3 
   collapsed && 'justify-center', isActive ? 'bg-white/10 text-white shadow-[inset_0_1px_0_rgba(255,255,255,.12)]' : 'text-slate-400 hover:bg-white/5 hover:text-slate-200');
 
 // Simge-only modda hover/odak ile beliren ipucu
-const Tip = ({ children, show }) => show ? (
-  <span role="tooltip" className="pointer-events-none absolute left-full top-1/2 z-40 ml-3 -translate-y-1/2 translate-x-[-4px] whitespace-nowrap rounded-xl border border-white/[0.08] bg-slate-900/90 px-3 py-1.5 text-xs font-medium text-white opacity-0 shadow-lg backdrop-blur-xl transition duration-150 group-hover:translate-x-0 group-hover:opacity-100 group-focus-within:translate-x-0 group-focus-within:opacity-100">{children}</span>) : null;
+const Tip = ({ children, show }) => {
+  const ref = useRef(null); const [pos, setPos] = useState(null);
+  // Kenar çubuğu kaydırılabilir kapsayıcı (overflow) olduğu için ipucu body'ye taşınır; yoksa kesilirdi
+  useEffect(() => {
+    const el = ref.current?.parentElement; if (!el || !show) return;
+    const on = () => { const r = el.getBoundingClientRect(); setPos({ top: r.top + r.height / 2, left: r.right + 12 }); }, off = () => setPos(null);
+    el.addEventListener('mouseenter', on); el.addEventListener('mouseleave', off); el.addEventListener('focusin', on); el.addEventListener('focusout', off);
+    return () => { el.removeEventListener('mouseenter', on); el.removeEventListener('mouseleave', off); el.removeEventListener('focusin', on); el.removeEventListener('focusout', off); setPos(null); };
+  }, [show]);
+  return show ? <><span ref={ref} hidden />{pos && createPortal(
+    <span role="tooltip" style={{ position: 'fixed', top: pos.top, left: pos.left, transform: 'translateY(-50%)' }}
+      className="pointer-events-none z-50 whitespace-nowrap rounded-xl border border-white/[0.08] bg-slate-900/90 px-3 py-1.5 text-xs font-medium text-white shadow-lg backdrop-blur-xl fade-in">{children}</span>, document.body)}</> : null;
+};
 
 function Item({ to, label, Icon, collapsed, badge, end }) {
   return (
@@ -91,7 +103,7 @@ export function Shell() {
   return (
     <div className="min-h-screen">
       <Ambient />
-      <aside className={clsx('card-fixed fixed left-4 top-4 z-30 hidden max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain rounded-[32px] transition-[width] duration-300 md:block [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', collapsed ? 'w-[72px]' : 'w-56')}>
+      <aside className={clsx('card-fixed fixed left-4 top-4 z-30 hidden max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-[32px] transition-[width] duration-300 md:block [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', collapsed ? 'w-[72px]' : 'w-56')}>
         <div className="card !rounded-[32px] !p-3">
           <div className={clsx('flex items-center pb-3 pt-2', collapsed ? 'flex-col gap-2' : 'justify-between px-3')}>
             {collapsed ? (staff ? <NavLink to="/kurum" aria-label={inst?.name ?? 'Kurum'} className="grid h-9 w-9 place-items-center overflow-hidden rounded-xl border border-white/10 bg-white/[0.05] text-sm font-bold text-accent">{logo ? <img src={logo} alt="" className="max-h-7 max-w-7 object-contain" /> : (inst?.name ?? '?').slice(0, 1).toLocaleUpperCase('tr-TR')}</NavLink> : <NavLink to="/ayarlar" aria-label="Profil"><Avatar name={user.username} url={user.avatarUrl} size={36} /></NavLink>)
