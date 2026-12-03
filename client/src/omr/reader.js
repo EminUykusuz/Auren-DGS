@@ -224,3 +224,21 @@ export function readSmall(img, peaks, blocks) {
 export const DIGITS = '0123456789'.split('');
 export function decideStudentNo(cols) { return cols.map(col => decide(col, DIGITS)); }
 export function decideBooklet(scores) { return decide(scores, ['A', 'B', 'C', 'D'], 10, 6); }   // tek satır, harf farkı düzeltilemiyor: daha düşük eşik
+
+// Fotoğraf kalite kontrolü: okumadan önce öğretmene "yeniden çek" uyarısı verir (sessiz hata olmasın).
+// level: 'ok' | 'warn' | 'error'. error → okuma sonucuna güvenme, yeniden çekilsin.
+export const MIN_BALLOONS = 700;   // OPTİK 57 formunda ~900 işaretleme balonu var; bunun çok altı = form eksik/bulanık/çok uzak
+export function assessPhoto(img, peaks) {
+  const { w, h, gray } = img, warnings = []; let level = 'ok';
+  const bump = (l) => { if (l === 'error' || (l === 'warn' && level === 'ok')) level = l; };
+  let sum = 0, sum2 = 0, n = 0;
+  for (let i = 0; i < gray.length; i += 7) { const v = gray[i]; sum += v; sum2 += v * v; n++; }
+  const mean = sum / (n || 1), sd = Math.sqrt(Math.max(0, sum2 / (n || 1) - mean * mean));
+  if (mean < 60) { warnings.push('Fotoğraf çok karanlık; ışığı artırıp yeniden çek.'); bump('warn'); }
+  else if (mean > 238) { warnings.push('Fotoğraf aşırı parlak (flaş/yansıma); yansımasız çek.'); bump('warn'); }
+  if (sd < 24) { warnings.push('Kontrast çok düşük; kâğıt net seçilemiyor.'); bump('warn'); }
+  if (Math.min(w, h) < 900) { warnings.push('Çözünürlük düşük; formu daha yakından ve tam kadraja alarak çek.'); bump('warn'); }
+  if (peaks.length < MIN_BALLOONS) { warnings.push(`Formun yalnızca bir kısmı okunabildi (${peaks.length} balon bulundu). Formun tamamı kadraja girmeli; bulanıklık ve gölge olmamalı.`); bump('error'); }
+  else if (peaks.length > 2600) { warnings.push('Görüntüde fazla desen/gürültü var; düz bir zeminde, formu dik tutarak çek.'); bump('warn'); }
+  return { level, warnings, stats: { mean: Math.round(mean), contrast: Math.round(sd), balloons: peaks.length } };
+}
