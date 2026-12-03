@@ -4,6 +4,7 @@ import { query, tx } from '../db.js';
 import bcrypt from 'bcryptjs';
 import { requireAdmin, validate, wrap } from '../security.js';
 import { sendXlsx } from '../xlsx.js';
+import { mailStatus, sendTestMail } from '../mailer.js';
 import { makeSlug, SLUG_RE, makeUsername, genPassword, asciiFold } from '../kurum-lib.js';
 
 const r = Router();
@@ -11,6 +12,14 @@ r.use(requireAdmin); // oturum + IsAdmin (yetkisizlere 404)
 
 const idParam = z.object({ id: z.coerce.number().int().positive() });
 const num = v => Number(v ?? 0);
+
+// SMTP durumu: ayar + bağlantı sınaması; test postası yalnızca yöneticinin kendi kayıtlı adresine gider
+r.get('/mail/status', wrap(async (req, res) => { res.json(await mailStatus()); }));
+r.post('/mail/test', wrap(async (req, res) => {
+  const [me] = await query(`SELECT Email FROM dbo.Users WHERE Id=@id`, { id: req.userId });
+  if (!me?.Email || me.Email.endsWith('.invalid')) return res.status(400).json({ error: 'Hesabında kayıtlı bir e-posta adresi yok' });
+  res.json({ ...(await sendTestMail(me.Email)), to: me.Email.replace(/^(.).*(@.*)$/, '$1***$2') });
+}));
 
 r.get('/metrics', wrap(async (req, res) => {
   const [m] = await query(`SELECT

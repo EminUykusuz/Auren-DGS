@@ -1,12 +1,10 @@
 import { lazy, Suspense, useState } from 'react';
-import { NavLink, Routes, Route, Navigate, Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { Users, GraduationCap, School, History as HistoryIcon, Palette, ArrowRightLeft, Loader2, Plus, Archive, ArchiveRestore, Check, ImagePlus, Trash2, UserCheck, KeyRound, ClipboardList, FileCheck2, Megaphone, TriangleAlert, CircleHelp } from 'lucide-react';
+import { Routes, Route, Navigate, Link } from 'react-router-dom';
+import { Users, GraduationCap, School, Loader2, Plus, Archive, ArchiveRestore, Check, ImagePlus, Trash2, KeyRound, TriangleAlert } from 'lucide-react';
 import clsx from 'clsx';
 import { get, post, put, del, api } from '../lib/api.js';
 import { useAuth } from '../store.js';
 import { useLoad } from '../lib/useLoad.js';
-import { usePoll } from '../lib/poll.js';
 import { logoUrl } from '../lib/kurum.js';
 import { Page, Item, Title, Stat, Bar } from '../components/ui.jsx';
 
@@ -17,27 +15,10 @@ const Odev = lazy(() => import('./KurumOdev.jsx'));
 const Duyuru = lazy(() => import('./KurumDuyuru.jsx'));
 const Deneme = lazy(() => import('./KurumDeneme.jsx'));
 const Yardim = lazy(() => import('./KurumYardim.jsx'));
+const Ucret = lazy(() => import('./KurumUcret.jsx'));
 
 const Err = ({ children }) => children ? <p role="alert" className="rounded-2xl bg-red-500/10 px-3.5 py-2.5 text-xs text-red-300">{children}</p> : null;
 const Spin = () => <div className="flex justify-center py-10 text-slate-500" role="status"><Loader2 className="animate-spin" size={18} aria-label="Yükleniyor" /></div>;
-
-function Tabs({ owner }) {
-  const [reqs, setReqs] = useState(0);   // yanıt bekleyen teslim tarihi talepleri
-  usePoll(() => { get('/odev/requests-count').then(r => setReqs(r.open)).catch(() => {}); }, 60000);
-  const tabs = [['/kurum', 'Genel', Users, true], ['/kurum/ogrenciler', 'Öğrenciler', GraduationCap], ['/kurum/siniflar', 'Sınıflar', School],
-    ['/kurum/denemeler', 'Denemeler', FileCheck2], ['/kurum/odev', 'Ödev', ClipboardList], ['/kurum/duyuru', 'Duyuru', Megaphone], ['/kurum/yerlestirme', 'Sınıf değiştirme', ArrowRightLeft], ...(owner ? [['/kurum/ogretmenler', 'Öğretmenler', UserCheck]] : []),
-    ['/kurum/gecmis', 'Geçmiş', HistoryIcon], ...(owner ? [['/kurum/marka', 'Marka', Palette]] : []), ['/kurum/yardim', 'Nasıl kullanılır', CircleHelp]];
-  return (
-    <Item className="glass-pill mx-auto flex w-fit max-w-full gap-1 overflow-x-auto p-1">
-      {tabs.map(([to, l, Icon, end]) => (
-        <NavLink key={to} to={to} end={end} className={({ isActive }) => clsx('relative flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-sm transition', isActive ? 'text-white' : 'text-slate-400 hover:text-slate-200')}>
-          {({ isActive }) => (<>
-            {isActive && <motion.span layoutId="kurum-tab" className="absolute inset-0 rounded-full bg-white/15 shadow-[inset_0_1px_0_rgba(255,255,255,.18)]" transition={{ type: 'spring', stiffness: 380, damping: 32 }} />}
-            <span className="relative flex"><Icon size={16} strokeWidth={1.8} />{to === '/kurum/odev' && reqs > 0 && <span className="num absolute -right-2 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold text-onaccent" aria-label={reqs + ' tarih talebi bekliyor'}>{reqs}</span>}</span><span className="relative hidden md:inline">{l}</span></>)}
-        </NavLink>))}
-    </Item>
-  );
-}
 
 // Dikkat gerektiren öğrenciler: girmeyenler, neti düşenler, ödevi gecikenler. 
 function Alerts() {
@@ -222,7 +203,6 @@ export default function Kurum() {
   return (
     <Page>
       <Title right={<span className="badge bg-accent/15 text-accent">{owner ? 'Kurum yöneticisi' : 'Öğretmen'}</span>}>{user.institution?.name ?? 'Kurum paneli'}</Title>
-      <Tabs owner={owner} />
       <Suspense fallback={<Spin />}>
         <Routes>
           <Route index element={<Overview />} />
@@ -232,6 +212,7 @@ export default function Kurum() {
           <Route path="odev" element={<Odev />} />
           <Route path="duyuru" element={<Duyuru />} />
           <Route path="yerlestirme" element={<Placement />} />
+          {owner && <Route path="ucret" element={<Ucret />} />}
           {owner && <Route path="ogretmenler" element={<Teachers />} />}
           <Route path="yardim" element={<Yardim />} />
           <Route path="gecmis" element={<History />} />

@@ -6,6 +6,7 @@ import { useTheme, THEMES, BACKGROUNDS, fileToBg } from '../theme.js';
 import { Page, Item, Title } from '../components/ui.jsx';
 import { useExam, useAuth } from '../store.js';
 import Avatar, { AVATARS } from '../components/Avatar.jsx';
+import { isStaff, logoUrl } from '../lib/kurum.js';
 import SupportCard from '../components/SupportCard.jsx';
 import { Link } from 'react-router-dom';
 import TrackPicker from '../components/TrackPicker.jsx';
@@ -113,10 +114,10 @@ function Profile() {
       <div className="stat-label mb-4 flex items-center gap-2"><UserRound size={13} /> Profil</div>
       <form onSubmit={submit} className="space-y-4">
         <div className="flex items-center gap-4">
-          <Avatar name={user.username} url={f.avatarUrl} size={64} />
+          {isStaff(user) ? <span className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-2xl border border-white/10 bg-white/[0.05] text-xl font-bold text-accent">{logoUrl(user.institution) ? <img src={logoUrl(user.institution)} alt="" className="max-h-12 max-w-12 object-contain" /> : (user.institution?.name ?? '?').slice(0, 1).toLocaleUpperCase('tr-TR')}</span> : <Avatar name={user.username} url={f.avatarUrl} size={64} />}
           <div className="min-w-0"><div className="truncate text-base font-semibold text-slate-50">{f.fullName || `@${user.username}`}</div><div className="truncate text-xs text-slate-500">@{user.username}</div></div>
         </div>
-        <fieldset>
+        {!isStaff(user) && <fieldset>
           <legend className="mb-2 text-xs text-slate-400">Avatar seç</legend>
           <div className="grid grid-cols-6 gap-2 sm:grid-cols-8" role="radiogroup" aria-label="Avatar">
             {AVATARS.map(u => (
@@ -125,7 +126,7 @@ function Profile() {
                 <Avatar name="?" url={u} size={40} className="!h-full !w-full" /></button>))}
           </div>
           {f.avatarUrl && <button type="button" className="mt-2 text-xs text-slate-400 underline hover:text-slate-200" onClick={() => setF(p => ({ ...p, avatarUrl: null }))}>Avatarı kaldır</button>}
-        </fieldset>
+        </fieldset>}
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2"><label htmlFor="pf">Ad soyad</label><input id="pf" maxLength={80} value={f.fullName} onChange={set('fullName')} placeholder="Örn. Ayşe Yılmaz" autoComplete="name" /></div>
           {hasEmail && <div className="sm:col-span-2"><label htmlFor="pe">E-posta</label><input id="pe" type="email" required maxLength={254} value={f.email} onChange={set('email')} autoComplete="email" /></div>}

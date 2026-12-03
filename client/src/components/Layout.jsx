@@ -1,7 +1,7 @@
 import Logo from './Logo.jsx';
 import { Suspense, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { LayoutDashboard, Clock, Timer as TimerIcon, ClipboardCheck, BookOpen, Users, Swords, LogOut, ShieldCheck, Settings, Sun, Moon, PanelLeftClose, PanelLeftOpen, Building2, ClipboardList, CircleHelp, NotebookPen } from 'lucide-react';
+import { LayoutDashboard, Clock, Timer as TimerIcon, ClipboardCheck, BookOpen, Users, Swords, LogOut, ShieldCheck, Settings, Sun, Moon, PanelLeftClose, PanelLeftOpen, Building2, ClipboardList, CircleHelp, NotebookPen, GraduationCap, School, FileCheck2, Megaphone, ArrowRightLeft, UserCheck, History as HistoryIcon, Palette, Wallet } from 'lucide-react';
 import clsx from 'clsx';
 import { useAuth, useExam } from '../store.js';
 import ModeSwitch from './ModeSwitch.jsx';
@@ -31,6 +31,13 @@ const nav = [
   ['/', 'Panel', LayoutDashboard], ['/calisma', 'Çalışma', Clock], ['/kronometre', 'Zamanlayıcı', TimerIcon], ['/denemeler', 'Denemeler', ClipboardCheck],
   ['/mufredat', 'Müfredat', BookOpen], ['/arkadaslar', 'Arkadaşlar', Users], ['/karsilastir', 'Karşılaştır', Swords],
 ];
+// Kurum personeli menüsü (eski üst sekme çubuğu buraya taşındı). Yalnızca yöneticiye özel olanlar owner:true
+export const KURUM_NAV = [
+  ['/kurum', 'Genel', Users, { end: true }], ['/kurum/ogrenciler', 'Öğrenciler', GraduationCap], ['/kurum/siniflar', 'Sınıflar', School],
+  ['/kurum/ucret', 'Kayıt ve ücret', Wallet, { owner: true }], ['/kurum/denemeler', 'Denemeler', FileCheck2], ['/kurum/odev', 'Ödev', ClipboardList], ['/kurum/duyuru', 'Duyuru', Megaphone],
+  ['/kurum/yerlestirme', 'Sınıf değiştirme', ArrowRightLeft], ['/kurum/ogretmenler', 'Öğretmenler', UserCheck, { owner: true }], ['/kurum/gecmis', 'Geçmiş', HistoryIcon],
+  ['/kurum/marka', 'Marka', Palette, { owner: true }], ['/kurum/yardim', 'Nasıl kullanılır', CircleHelp],
+];
 const titles = { '': 'Panel', calisma: 'Çalışma kaydı', kronometre: 'Zamanlayıcı', denemeler: 'Denemeler', defter: 'Yanlış defteri', mufredat: 'Müfredat ve güç analizi', arkadaslar: 'Arkadaşlar', odev: 'Haftalık ödevler', karsilastir: 'Yüz yüze karşılaştırma', ayarlar: 'Ayarlar', yardim: 'Nasıl kullanılır', admin: 'Yönetim', kurum: 'Kurum paneli' };
 
 export const Fallback = () => (
@@ -47,10 +54,10 @@ const itemCls = (isActive, collapsed) => clsx('relative flex items-center gap-3 
 const Tip = ({ children, show }) => show ? (
   <span role="tooltip" className="pointer-events-none absolute left-full top-1/2 z-40 ml-3 -translate-y-1/2 translate-x-[-4px] whitespace-nowrap rounded-xl border border-white/[0.08] bg-slate-900/90 px-3 py-1.5 text-xs font-medium text-white opacity-0 shadow-lg backdrop-blur-xl transition duration-150 group-hover:translate-x-0 group-hover:opacity-100 group-focus-within:translate-x-0 group-focus-within:opacity-100">{children}</span>) : null;
 
-function Item({ to, label, Icon, collapsed, badge }) {
+function Item({ to, label, Icon, collapsed, badge, end }) {
   return (
     <div className="group relative">
-      <NavLink to={to} end={to === '/' || to === '/admin'} aria-label={collapsed ? (badge > 0 ? `${label}, ${badge} bekleyen` : label) : undefined} className={({ isActive }) => itemCls(isActive, collapsed)}>
+      <NavLink to={to} end={end || to === '/' || to === '/admin'} aria-label={collapsed ? (badge > 0 ? `${label}, ${badge} bekleyen` : label) : undefined} className={({ isActive }) => itemCls(isActive, collapsed)}>
         <span className="relative"><Icon size={19} strokeWidth={1.8} className="shrink-0" aria-hidden="true" />
           {badge > 0 && <span aria-hidden="true" className="num absolute -right-2 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold text-onaccent">{badge}</span>}</span>
         {!collapsed && label}
@@ -67,6 +74,8 @@ export function Shell() {
   const [pending, setPending] = useState(0);
   const staff = isStaff(user);
   useBrandColor(user?.institution?.color);   // kurum rengi vurgu rengini geçersiz kılar
+  const [reqs, setReqs] = useState(0);   // yanıt bekleyen teslim tarihi talepleri (kurum personeli)
+  usePoll(() => { if (staff) get('/odev/requests-count').then(r => setReqs(r.open)).catch(() => {}); }, 60000);
   const [hwOpen, setHwOpen] = useState(0);   // kurum öğrencisinin teslim edilmemiş ödev sayısı
   usePoll(() => { if (!staff) get('/friends').then(r => setPending(r.incoming.length)).catch(() => {}); }, 30000);
   usePoll(() => { if (!staff && user?.institution) get('/odev/my/summary').then(r => setHwOpen(r.open)).catch(() => {}); }, 60000);
@@ -74,7 +83,7 @@ export function Shell() {
   useEffect(() => { document.title = `${titles[seg] ?? 'Auren Study'} · Auren Study`; }, [seg, mode]);
   useEffect(() => { document.documentElement.dataset.exam = mode; }, [mode]);   // moda göre vurgu rengi (index.css)
   if (!user) return null;   // çıkış anında bu bileşen, App kaldırmadan önce bir kez daha çizilebilir
-  const base = staff ? [{ to: '/kurum', l: 'Kurum paneli', I: Building2, badge: 0 }] : [...nav, ...(user.institution ? [['/odev', 'Ödevler', ClipboardList]] : []), ['/defter', 'Yanlış defteri', NotebookPen], ['/yardim', 'Nasıl kullanılır', CircleHelp]].map(([to, l, I]) => ({ to, l, I, badge: to === '/arkadaslar' ? pending : to === '/odev' ? hwOpen : 0 }));
+  const base = staff ? KURUM_NAV.filter(n => !n[3]?.owner || user.role === 'owner').map(([to, l, I, o]) => ({ to, l, I, end: !!o?.end, badge: to === '/kurum/odev' ? reqs : 0 })) : [...nav, ...(user.institution ? [['/odev', 'Ödevler', ClipboardList]] : []), ['/defter', 'Yanlış defteri', NotebookPen], ['/yardim', 'Nasıl kullanılır', CircleHelp]].map(([to, l, I]) => ({ to, l, I, badge: to === '/arkadaslar' ? pending : to === '/odev' ? hwOpen : 0 }));
   const items = [...base, ...(user.isAdmin ? [{ to: '/admin', l: 'Yönetim', I: ShieldCheck }] : [])];
   const inst = user.institution, logo = logoUrl(inst);
   const light = theme === 'light';
@@ -85,14 +94,14 @@ export function Shell() {
       <aside className={clsx('card-fixed fixed left-4 top-4 z-30 hidden max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain rounded-[32px] transition-[width] duration-300 md:block [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', collapsed ? 'w-[72px]' : 'w-56')}>
         <div className="card !rounded-[32px] !p-3">
           <div className={clsx('flex items-center pb-3 pt-2', collapsed ? 'flex-col gap-2' : 'justify-between px-3')}>
-            {collapsed ? <NavLink to="/ayarlar" aria-label="Profil"><Avatar name={user.username} url={user.avatarUrl} size={36} /></NavLink>
+            {collapsed ? (staff ? <NavLink to="/kurum" aria-label={inst?.name ?? 'Kurum'} className="grid h-9 w-9 place-items-center overflow-hidden rounded-xl border border-white/10 bg-white/[0.05] text-sm font-bold text-accent">{logo ? <img src={logo} alt="" className="max-h-7 max-w-7 object-contain" /> : (inst?.name ?? '?').slice(0, 1).toLocaleUpperCase('tr-TR')}</NavLink> : <NavLink to="/ayarlar" aria-label="Profil"><Avatar name={user.username} url={user.avatarUrl} size={36} /></NavLink>)
               : <div className="min-w-0">
                   {logo && <img src={logo} alt={inst.name} className="mb-2 max-h-10 max-w-full rounded-lg object-contain" />}
-                  <div className="flex items-center gap-2 truncate text-lg font-bold tracking-tight text-white">{!inst && <Logo size={26} leg="rgb(var(--accent))" />}<span className="truncate">{staff || inst ? (inst?.name ?? 'Auren Study') : 'Auren Study'}</span></div><NavLink to="/ayarlar" className="mt-1 flex items-center gap-2 truncate text-xs text-slate-400 hover:text-slate-200"><Avatar name={user.username} url={user.avatarUrl} size={20} /><span className="truncate">{user.fullName || '@' + user.username}</span></NavLink></div>}
+                  <div className="flex items-center gap-2 truncate text-lg font-bold tracking-tight text-white">{!inst && <Logo size={26} leg="rgb(var(--accent))" />}<span className="truncate">{staff || inst ? (inst?.name ?? 'Auren Study') : 'Auren Study'}</span></div><NavLink to="/ayarlar" className="mt-1 flex items-center gap-2 truncate text-xs text-slate-400 hover:text-slate-200">{!staff && <Avatar name={user.username} url={user.avatarUrl} size={20} />}<span className="truncate">{user.fullName || '@' + user.username}</span></NavLink></div>}
             <button onClick={toggle} aria-label={collapsed ? 'Menüyü genişlet' : 'Menüyü daralt'} aria-expanded={!collapsed} className="rounded-xl p-2 text-slate-400 transition hover:bg-white/5 hover:text-slate-200">
               {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}</button>
           </div>
-          <nav aria-label="Ana menü" className="space-y-1">{items.map(i => <Item key={i.to} to={i.to} label={i.l} Icon={i.I} collapsed={collapsed} badge={i.badge} />)}</nav>
+          <nav aria-label="Ana menü" className="space-y-1">{items.map(i => <Item key={i.to} to={i.to} label={i.l} Icon={i.I} collapsed={collapsed} badge={i.badge} end={i.end} />)}</nav>
           <div className="mt-2 space-y-1 border-t border-white/[0.06] pt-2">
             <Item to="/ayarlar" label="Ayarlar" Icon={Settings} collapsed={collapsed} />
             <div className="group relative">
@@ -110,18 +119,18 @@ export function Shell() {
       </aside>
 
       <nav aria-label="Mobil menü" className="glass-pill fixed inset-x-3 bottom-3 z-30 flex justify-between gap-1 overflow-x-auto p-1.5 md:hidden">
-        {[...items, { to: '/ayarlar', l: 'Ayarlar', I: Settings }].map(({ to, l, I }) => (
-          <NavLink key={to} to={to} end={to === '/' || to === '/admin'} aria-label={l} className={({ isActive }) => clsx('flex min-w-[44px] flex-1 items-center justify-center rounded-full p-2.5', isActive ? 'bg-white/15 text-white' : 'text-slate-400')}>
+        {[...items, { to: '/ayarlar', l: 'Ayarlar', I: Settings }].map(({ to, l, I, end }) => (
+          <NavLink key={to} to={to} end={end || to === '/' || to === '/admin'} aria-label={l} className={({ isActive }) => clsx('flex min-w-[44px] flex-1 items-center justify-center rounded-full p-2.5', isActive ? 'bg-white/15 text-white' : 'text-slate-400')}>
             <I size={20} strokeWidth={1.8} aria-hidden="true" /></NavLink>))}
         <button type="button" onClick={logout} aria-label="Çıkış yap" className="flex min-w-[44px] flex-1 items-center justify-center rounded-full p-2.5 text-slate-400 active:bg-white/10"><LogOut size={20} strokeWidth={1.8} aria-hidden="true" /></button>
       </nav>
 
       <main className={clsx('mx-auto max-w-[1680px] px-4 pb-28 pt-6 transition-[padding] duration-300 md:pb-10 md:pr-6', collapsed ? 'md:pl-[6.5rem]' : 'md:pl-[15.5rem]')}>
-        <div className="sticky top-3 z-20 -mt-1 mb-4 flex items-center justify-between gap-3">
+        {!staff && <div className="sticky top-3 z-20 -mt-1 mb-4 flex items-center justify-between gap-3">
           {staff ? <div className="glass-pill hidden items-center gap-2 px-4 py-2 text-xs text-slate-400 sm:flex"><span className="font-semibold text-slate-100">{inst?.name}</span><span aria-hidden="true">·</span><span>Kurum paneli</span></div> : <>
           <div className="glass-pill hidden items-center gap-2 px-4 py-2 text-xs text-slate-400 sm:flex"><span className="font-semibold text-slate-100">Auren Study <span className="text-accent">{mode}</span></span><span aria-hidden="true">·</span><span>{mode === 'DGS' ? 'Dikey Geçiş Sınavı' : mode === 'LGS' ? '8. sınıf · LGS' : mode === 'SAT' ? 'Digital SAT' : 'TYT · AYT'}</span></div>
           {user.examTrack === 'BOTH' ? <ModeSwitch className="ml-auto" /> : <span className="badge ml-auto bg-accent/15 text-accent">{mode} hesabı</span>}</>}
-        </div>
+        </div>}
         <div key={seg + mode + part} className="fade-in min-h-[85dvh]"><Suspense fallback={<Fallback />}><Outlet /></Suspense></div>
         <Credit />
       </main>

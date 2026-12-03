@@ -19,6 +19,7 @@ import kurum from './routes/kurum.js';
 import odev from './routes/odev.js';
 import duyuru from './routes/duyuru.js';
 import kurumExams from './routes/kurumExams.js';
+import kurumFees from './routes/kurumFees.js';
 import defter from './routes/defter.js';
 
 export const app = express();
@@ -68,6 +69,7 @@ app.use('/api', social);
 app.use('/api', profile);
 app.use('/api/admin', admin);
 app.use('/api/kurum/exams', kurumExams);
+app.use('/api/kurum/fees', kurumFees);
 app.use('/api/kurum', kurum);
 app.use('/api/odev', odev);
 app.use('/api/duyuru', duyuru);

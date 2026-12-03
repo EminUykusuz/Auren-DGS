@@ -4,7 +4,7 @@ import { NavLink, Routes, Route, Navigate } from 'react-router-dom';
 import { Users, Activity, Gauge, ShieldCheck, ShieldOff, Ban, Trash2, UserPlus, LogIn, ClipboardCheck, BookOpen, Handshake, Server, Cpu, Clock3, KeyRound, Search, ChevronLeft, ChevronRight, MessageSquare, Building2 } from 'lucide-react';
 import { BarChart, Bar as RBar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import clsx from 'clsx';
-import { api, get, fmt } from '../lib/api.js';
+import { api, get, post, fmt } from '../lib/api.js';
 import { useAuth } from '../store.js';
 import { Page, Item, Title, Stat, chartTip } from '../components/ui.jsx';
 const InstitutionsTab = lazy(() => import('./KurumAdmin.jsx'));
@@ -31,6 +31,20 @@ function usePoll(path, ms) {
 }
 const up = s => { const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return h ? `${h} sa ${m} dk` : `${m} dk ${s % 60} sn`; };
 
+function MailCard() {
+  const [st, setSt] = useState(null); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState('');
+  const check = async () => { setBusy(true); setMsg(''); try { setSt(await get('/admin/mail/status')); } catch (e) { setMsg(e.message); } finally { setBusy(false); } };
+  const test = async () => { setBusy(true); setMsg(''); try { const r = await post('/admin/mail/test'); setMsg(r.status === 'sent' ? `Test postası ${r.to} adresine gönderildi` : r.status === 'queued' ? 'SMTP tanımlı değil: gönderilmedi' : 'Gönderilemedi: ' + r.error); } catch (e) { setMsg(e.message); } finally { setBusy(false); } };
+  return (
+    <Item className="card space-y-3">
+      <div className="flex flex-wrap items-center gap-3"><div className="stat-label mr-auto">E-posta (SMTP)</div>
+        <button className="btn-ghost !py-1.5 text-xs" onClick={check} disabled={busy}>Bağlantıyı sına</button><button className="btn-ghost !py-1.5 text-xs" onClick={test} disabled={busy}>Bana test postası gönder</button></div>
+      {st && <p className="text-sm">{st.ok ? <span className="text-emerald-300">Çalışıyor</span> : <span className="text-red-300">Çalışmıyor</span>} <span className="text-slate-400">· {st.host ?? 'sunucu tanımsız'}{st.host ? `:${st.port}` : ''}{st.from ? ` · gönderen ${st.from}` : ''}{st.error ? ` · ${st.error}` : ''}</span></p>}
+      {msg && <p role="status" className="text-xs text-slate-300">{msg}</p>}
+      {!st && !msg && <p className="text-xs text-slate-500">Şifre sıfırlama, ödev bildirimi ve geri bildirim postaları buradan gider. Durumu görmek için sına.</p>}
+    </Item>);
+}
+
 function Overview() {
   const m = usePoll('/admin/metrics', 10000);
   if (!m) return <div className="text-slate-500">Yükleniyor…</div>;
@@ -45,6 +59,7 @@ function Overview() {
       <Stat icon={Cpu} label="Bellek" value={`${m.server.memoryMb} MB`} sub={m.server.node} />
       <Stat icon={Server} tone="text-cyan2" label="Çalışma süresi" value={up(m.server.uptimeSec)} />
     </div>
+    <MailCard />
     <Item className="card">
       <div className="stat-label mb-3">Son 7 gün · oturum ve yeni kayıt</div>
       <ResponsiveContainer width="100%" height={220}><BarChart data={m.daily}>

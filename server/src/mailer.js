@@ -127,3 +127,18 @@ export async function sendFeedbackMail({ id, username, email, category, subject,
     return { status: 'sent' };
   } catch (e) { return { status: 'failed', error: String(e.message).slice(0, 300) }; }
 }
+
+// Yönetici paneli: SMTP ayarı var mı, sunucuya bağlanılıyor mu (şifre/alıcı asla döndürülmez)
+export async function mailStatus() {
+  const info = { configured: mailReady, host: host || null, port, secure, auth: !!user, from: from || null, feedbackTo: to ? true : false };
+  if (!mailReady) return { ...info, ok: false, error: 'SMTP_HOST ve SMTP_FROM (ya da SMTP_USER) tanımlı değil' };
+  try { await getTransport().verify(); return { ...info, ok: true }; }
+  catch (e) { return { ...info, ok: false, error: String(e.message).slice(0, 200) }; }
+}
+export async function sendTestMail(toAddr) {
+  if (!mailReady) return { status: 'queued' };
+  try {
+    await getTransport().sendMail({ from, to: toAddr, subject: 'Auren Study · SMTP testi', text: 'Bu bir test iletisidir: Auren Study e-posta gönderimi çalışıyor.' });
+    return { status: 'sent' };
+  } catch (e) { return { status: 'failed', error: String(e.message).slice(0, 300) }; }
+}
