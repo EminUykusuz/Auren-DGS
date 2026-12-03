@@ -2,7 +2,7 @@ import Logo from './Logo.jsx';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { LayoutDashboard, Clock, Timer as TimerIcon, ClipboardCheck, BookOpen, Users, Swords, LogOut, ShieldCheck, Settings, Sun, Moon, PanelLeftClose, PanelLeftOpen, Building2, ClipboardList, CircleHelp, NotebookPen, GraduationCap, School, FileCheck2, Megaphone, ArrowRightLeft, UserCheck, History as HistoryIcon, Palette, Wallet } from 'lucide-react';
+import { LayoutDashboard, Clock, Timer as TimerIcon, ClipboardCheck, BookOpen, Users, Swords, LogOut, ShieldCheck, Settings, Sun, Moon, PanelLeftClose, PanelLeftOpen, Building2, ClipboardList, CircleHelp, NotebookPen, GraduationCap, School, FileCheck2, Megaphone, ArrowRightLeft, UserCheck, History as HistoryIcon, Palette, Wallet, Menu } from 'lucide-react';
 import clsx from 'clsx';
 import { useAuth, useExam } from '../store.js';
 import ModeSwitch from './ModeSwitch.jsx';
@@ -79,6 +79,37 @@ function Item({ to, label, Icon, collapsed, badge, end }) {
   );
 }
 
+// Alt menü: en çok 5 öğe sığar; fazlası "Menü" sayfasına taşınır (kurum personelinde 12+ madde var)
+const mobActive = (path, to, end) => (end || to === '/' || to === '/admin') ? path === to : path === to || path.startsWith(to + '/');
+function MobileNav({ items, logout, path, light, toggleMode }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => { setOpen(false); }, [path]);
+  useEffect(() => { if (!open) return; const k = (e) => e.key === 'Escape' && setOpen(false); addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [open]);
+  const many = items.length > 5, shown = many ? items.slice(0, 4) : items;
+  const restActive = many && items.slice(4).some(i => mobActive(path, i.to, i.end));
+  const pill = (on) => clsx('flex min-w-[44px] flex-1 items-center justify-center rounded-full p-2.5', on ? 'bg-white/15 text-white' : 'text-slate-400 active:bg-white/10');
+  return (<>
+    <nav aria-label="Mobil menü" className="glass-pill fixed inset-x-3 bottom-3 z-30 flex justify-between gap-1 p-1.5 md:hidden">
+      {shown.map(({ to, l, I, end }) => (
+        <NavLink key={to} to={to} end={end || to === '/' || to === '/admin'} aria-label={l} className={({ isActive }) => pill(isActive)}><I size={20} strokeWidth={1.8} aria-hidden="true" /></NavLink>))}
+      {many ? <button type="button" onClick={() => setOpen(true)} aria-label="Tüm menü" aria-expanded={open} className={pill(restActive)}><Menu size={20} strokeWidth={1.8} aria-hidden="true" /></button>
+        : <button type="button" onClick={logout} aria-label="Çıkış yap" className={pill(false)}><LogOut size={20} strokeWidth={1.8} aria-hidden="true" /></button>}
+    </nav>
+    {open && <div className="fixed inset-0 z-40 md:hidden" role="dialog" aria-modal="true" aria-label="Tüm menü">
+      <button type="button" aria-label="Menüyü kapat" className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setOpen(false)} />
+      <div className="card-fixed absolute inset-x-3 bottom-3 max-h-[80dvh] overflow-y-auto rounded-[28px] border border-white/10 bg-slate-900/95 p-3 fade-in">
+        <div className="grid grid-cols-3 gap-2">
+          {items.map(({ to, l, I, end }) => (
+            <NavLink key={to} to={to} end={end || to === '/' || to === '/admin'} className={({ isActive }) => clsx('flex flex-col items-center gap-1.5 rounded-2xl px-2 py-3 text-center text-xs', isActive ? 'bg-white/15 text-white' : 'text-slate-300 active:bg-white/10')}>
+              <I size={21} strokeWidth={1.8} aria-hidden="true" /><span className="leading-tight">{l}</span></NavLink>))}
+          <button type="button" onClick={toggleMode} className="flex flex-col items-center gap-1.5 rounded-2xl px-2 py-3 text-center text-xs text-slate-300 active:bg-white/10">{light ? <Moon size={21} strokeWidth={1.8} /> : <Sun size={21} strokeWidth={1.8} />}<span>{light ? 'Koyu tema' : 'Açık tema'}</span></button>
+          <button type="button" onClick={logout} className="flex flex-col items-center gap-1.5 rounded-2xl px-2 py-3 text-center text-xs text-slate-300 active:bg-white/10"><LogOut size={21} strokeWidth={1.8} /><span>Çıkış</span></button>
+        </div>
+      </div>
+    </div>}
+  </>);
+}
+
 export function Shell() {
   const { user, logout } = useAuth(); const { theme, toggleMode } = useTheme(); const loc = useLocation(); const mode = useExam(s => s.mode); const part = useExam(s => s.parts[s.mode]);
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('dgs_nav') !== 'open');   // varsayılan: simge dock'u
@@ -130,12 +161,7 @@ export function Shell() {
         </div>
       </aside>
 
-      <nav aria-label="Mobil menü" className="glass-pill fixed inset-x-3 bottom-3 z-30 flex justify-between gap-1 overflow-x-auto p-1.5 md:hidden">
-        {[...items, { to: '/ayarlar', l: 'Ayarlar', I: Settings }].map(({ to, l, I, end }) => (
-          <NavLink key={to} to={to} end={end || to === '/' || to === '/admin'} aria-label={l} className={({ isActive }) => clsx('flex min-w-[44px] flex-1 items-center justify-center rounded-full p-2.5', isActive ? 'bg-white/15 text-white' : 'text-slate-400')}>
-            <I size={20} strokeWidth={1.8} aria-hidden="true" /></NavLink>))}
-        <button type="button" onClick={logout} aria-label="Çıkış yap" className="flex min-w-[44px] flex-1 items-center justify-center rounded-full p-2.5 text-slate-400 active:bg-white/10"><LogOut size={20} strokeWidth={1.8} aria-hidden="true" /></button>
-      </nav>
+      <MobileNav items={[...items, { to: '/ayarlar', l: 'Ayarlar', I: Settings }]} logout={logout} path={loc.pathname} light={light} toggleMode={toggleMode} />
 
       <main className={clsx('mx-auto max-w-[1680px] px-4 pb-28 pt-6 transition-[padding] duration-300 md:pb-10 md:pr-6', collapsed ? 'md:pl-[6.5rem]' : 'md:pl-[15.5rem]')}>
         {!staff && <div className="sticky top-3 z-20 -mt-1 mb-4 flex items-center justify-between gap-3">

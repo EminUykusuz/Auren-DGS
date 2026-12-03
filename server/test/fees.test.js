@@ -81,6 +81,14 @@ test('ücret API: yetki, plan, tahsilat, makbuz, iptal, kurumlar arası yalıtı
     assert.equal((await OWN.call('GET', `/kurum/fees/${s.id}`)).json.standing.paid, 1500.5, 'iptal edilen sayılmaz');
     const p3 = await OWN.call('POST', `/kurum/fees/${s.id}/payments`, { amount: 10, paidAt: '2026-10-03' });
     assert.equal(p3.json.receiptNo, 3, 'iptal edilen numara yeniden kullanılmaz');
+    const rep = (await OWN.call('GET', '/kurum/fees/report?month=2026-10')).json;
+    assert.equal(rep.total, 1500.5 + 10); assert.equal(rep.count, 2); assert.equal(rep.byMethod.havale, 1500.5);
+    assert.ok(Array.isArray(rep.upcoming) && Array.isArray(rep.late));
+    assert.equal((await OWN.call('GET', '/kurum/fees/report?month=bozuk')).status, 400);
+    assert.equal((await TEA.call('GET', '/kurum/fees/report')).status, 404);
+    const xl = await fetch(base + '/kurum/fees/export.xlsx', { headers: { cookie: OWN.cookie } });
+    assert.equal(xl.status, 200); assert.match(xl.headers.get('content-type'), /spreadsheetml/); assert.equal((await xl.arrayBuffer()).byteLength > 500, true);
+    assert.equal((await fetch(base + '/kurum/fees/export.xlsx', { headers: { cookie: TEA.cookie } })).status, 404);
     const list = (await OWN.call('GET', '/kurum/fees')).json;
     assert.equal(list.students.length, 1); assert.equal(list.students[0].parentName, 'Veli Test');
   } finally {

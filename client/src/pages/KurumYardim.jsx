@@ -1,4 +1,4 @@
-import { Rocket, ClipboardList, Users, ArrowRightLeft, Palette, ShieldCheck, FileSpreadsheet, Megaphone, TriangleAlert } from 'lucide-react';
+import { Rocket, ClipboardList, Users, ArrowRightLeft, Palette, ShieldCheck, FileSpreadsheet, Megaphone, TriangleAlert, Wallet } from 'lucide-react';
 import { useAuth } from '../store.js';
 import { Block, Steps, Note } from '../components/Guide.jsx';
 
@@ -15,6 +15,17 @@ export default function KurumYardim() {
       ]} />
       {slug && <Note>Öğrencilerin giriş adresi: <b className="select-all text-slate-100">{location.origin}/k/{slug}</b>. Bu sayfada kurumunun adı ve logosu görünür. Adresi öğrencilerle paylaş.</Note>}
     </Block>
+
+    {owner && <Block icon={Wallet} title="Kayıt, ücret ve makbuz" intro="Yeni öğrenciyi tek formda kaydet; ücret planını, taksitleri ve tahsilatları takip et, makbuzu yazdır. Bu bölümü yalnızca kurum yöneticisi görür.">
+      <Steps items={[
+        ['Yeni öğrenci kaydı', 'Kayıt ve ücret sekmesinde "Yeni öğrenci kaydı"na bas. Ad, soyad, sınıf ve veli bilgisini; toplam ücreti, taksit sayısını ve ilk vadeyi yaz. Peşinat girersen makbuzu hemen yazdırabilirsin. Öğrencinin giriş bilgisi form bittiğinde bir kez gösterilir; CSV olarak indir.', '/kurum/ucret', 'Kayıt ve ücret'],
+        ['Tahsilat al ve makbuz yazdır', 'Listede öğrencinin satırına tıkla. "Tahsilat tutarı"nı, tarihi ve ödeme şeklini yazıp "Tahsil et ve makbuz"a bas. Makbuz yeni pencerede iki nüsha (kurum ve öğrenci) olarak açılır; yazdır. Makbuz numarası otomatik artar.'],
+        ['Yanlış girdiysen iptal et', 'Tahsilatlar listesinde "İptal"e bas ve nedenini yaz. Kayıt silinmez, üstü çizilir; makbuz numarası başkasına verilmez. Gerekirse doğru tutarla yeni tahsilat gir.'],
+        ['Geciken ve yaklaşan ödemeler', 'Sayfanın üstündeki Rapor bölümü gecikmiş taksitleri ve önümüzdeki 14 günün vadelerini listeler. "Hatırlat" düğmesi velinin telefonuna hazır bir WhatsApp mesajı açar; göndermeden önce metni okuyabilirsin.'],
+        ['Excel ile aktar', 'Rapor bölümündeki Excel düğmesi üç sayfalık dosya indirir: öğrenci özeti, taksitler ve tüm tahsilatlar. Muhasebecine verebilirsin.'],
+      ]} />
+      <Note>Taksitler toplam ücretin eşit bölünmesiyle hesaplanır; kuruş farkı son taksitte kapanır. Tahsilatlar en eski taksitten başlayarak sayılır. Veli telefonunu girmediysen hatırlatma bağlantısı çıkmaz.</Note>
+    </Block>}
 
     <Block icon={ClipboardList} title="Haftalık ödev ver" intro="Sınıfa konu ve hedef soru sayısı ver; öğrenciler kendi panelinde işaretler, sen kimin ne yaptığını görürsün.">
       <Steps items={[

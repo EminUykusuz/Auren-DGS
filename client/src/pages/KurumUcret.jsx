@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { UserPlus, Search, Printer, Ban, Download, Loader2, Wallet, TriangleAlert, ChevronDown, ChevronUp, X } from 'lucide-react';
+import { UserPlus, Search, Printer, Ban, Download, Loader2, Wallet, TriangleAlert, ChevronDown, ChevronUp, X, MessageCircle, FileSpreadsheet, CalendarClock } from 'lucide-react';
 import clsx from 'clsx';
 import { get, post, put, today } from '../lib/api.js';
 import { useAuth } from '../store.js';
@@ -51,6 +51,43 @@ async function printReceipt(paymentId, inst) {
     <script>addEventListener('load',()=>setTimeout(()=>print(),350))<\/script></body></html>`);
     w.document.close();
   } catch (e) { w.close(); throw e; }
+}
+
+// Telefonu WhatsApp biçimine çevirir: 0532 111 22 33 → 905321112233 (geçersizse null)
+const waPhone = (v) => { const d = String(v ?? '').replace(/\D/g, ''); if (d.length === 10) return '90' + d; if (d.length === 11 && d.startsWith('0')) return '9' + d; if (d.length === 12 && d.startsWith('90')) return d; return null; };
+const waLink = (phone, text) => { const n = waPhone(phone); return n ? `https://wa.me/${n}?text=${encodeURIComponent(text)}` : null; };
+const reminderText = (inst, who, parent, amount, due, late) =>
+  `Sayın ${parent || 'velimiz'}, ${inst} kurumunda ${who} için ${TL(amount)} tutarındaki taksitin vadesi ${late ? 'geçmiştir' : 'yaklaşmaktadır'} (${day(due)}). Ödemenizi iletmenizi rica eder, iyi günler dileriz.`;
+const WaBtn = ({ phone, text, label = 'Hatırlat' }) => {
+  const href = waLink(phone, text);
+  return href ? <a className="btn-ghost !px-2.5 !py-1 text-xs" href={href} target="_blank" rel="noopener noreferrer"><MessageCircle size={12} />{label}</a>
+    : <span className="text-xs text-slate-600" title="Veli telefonu yok ya da geçersiz">telefon yok</span>;
+};
+
+// ---- Rapor: aylık tahsilat, yaklaşan vadeler, gecikenler (WhatsApp hatırlatma bağlantılı) ----
+function Report({ inst }) {
+  const [month, setMonth] = useState(today().slice(0, 7));
+  const { data, error } = useLoad(`/kurum/fees/report?month=${month}`);
+  const list = (title, rows, late) => (
+    <div><p className="stat-label mb-1.5">{title} ({rows.length})</p>
+      {rows.length === 0 ? <p className="text-xs text-slate-600">—</p> : <ul className="max-h-60 space-y-1 overflow-auto">
+        {rows.map(r => <li key={r.id + '-' + r.seq} className="flex items-center gap-2 rounded-xl bg-white/[.03] px-3 py-1.5 text-sm">
+          <span className="mr-auto min-w-0"><span className="block truncate text-slate-100">{r.name}</span><span className="block truncate text-xs text-slate-500">{[r.className, `${r.seq}. taksit`, day(r.due)].filter(Boolean).join(' · ')}</span></span>
+          <span className={clsx('num shrink-0', late ? 'text-red-300' : 'text-slate-200')}>{TL(r.amount)}</span>
+          <WaBtn phone={r.parentPhone} text={reminderText(inst.name, r.name, r.parentName, r.amount, r.due, late)} /></li>)}</ul>}
+    </div>);
+  return (
+    <Item className="card space-y-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex items-center gap-2"><CalendarClock size={16} className="text-accent" /><h2 className="text-base font-semibold text-slate-50">Rapor</h2></div>
+        <input type="month" value={month} onChange={e => e.target.value && setMonth(e.target.value)} aria-label="Ay" className="!w-auto" max={today().slice(0, 7)} />
+        <a className="btn-ghost ml-auto" href="/api/kurum/fees/export.xlsx" download><FileSpreadsheet size={15} />Excel (öğrenci + taksit + tahsilat)</a>
+      </div>
+      {error ? <Err>{error}</Err> : !data ? <p className="text-xs text-slate-500">Yükleniyor…</p> : (<>
+        <p className="text-sm text-slate-400">{month.split('-').reverse().join('.')} tahsilatı: <b className="text-lg text-slate-50">{TL(data.total)}</b> <span className="text-xs">({data.count} makbuz)</span>
+          {Object.entries(data.byMethod).map(([k, v]) => <span key={k} className="badge ml-2 bg-white/10 text-slate-300">{METHOD[k] ?? k}: {TL(v)}</span>)}</p>
+        <div className="grid gap-5 lg:grid-cols-2">{list('Geciken taksitler', data.late, true)}{list('Önümüzdeki 14 gün vadeler', data.upcoming, false)}</div></>)}
+    </Item>);
 }
 
 // ---- Yeni öğrenci kaydı: hesap + veli bilgisi + ücret planı + isteğe bağlı peşinat (makbuzla) ----
@@ -195,6 +232,7 @@ export default function Ucret() {
       <button className="btn" onClick={() => setReg(r => !r)}>{reg ? <X size={16} /> : <UserPlus size={16} />}{reg ? 'Formu kapat' : 'Yeni öğrenci kaydı'}</button>
       <button className="btn-ghost" onClick={exportCsv}><Download size={15} />Listeyi indir (CSV)</button>
     </Item>
+    <Report inst={inst} />
     {reg && <Item><Register classes={cls.data.classes} inst={inst} onDone={(s, w) => { setCreds({ rows: [{ ...s, className: cls.data.classes.find(c => c.id === s.classId)?.name }], title: 'Öğrenci kaydedildi' }); setWarn(w); fees.reload(); cls.reload(); }} /></Item>}
     {warn && <Err>{warn}</Err>}
     {creds && <Item><Credentials rows={creds.rows} title={creds.title} onClose={() => { setCreds(null); setWarn(''); }} loginUrl={`${location.origin}/k/${inst.slug}`} /></Item>}

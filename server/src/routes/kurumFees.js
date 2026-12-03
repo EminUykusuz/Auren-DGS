@@ -4,7 +4,8 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { query, tx } from '../db.js';
 import { requireOwner, validate, wrap } from '../security.js';
-import { standing, moneyWords } from '../fees-lib.js';
+import { standing, moneyWords, addMonths } from '../fees-lib.js';
+import { sendXlsx } from '../xlsx.js';
 
 const r = Router();
 const idParam = z.object({ id: z.coerce.number().int().positive() });
@@ -22,21 +23,70 @@ async function student(req, id) {
 const nameOf = (s) => s.FullName || s.Username;
 
 // ---------- Liste ----------
-r.get('/', ...requireOwner, wrap(async (req, res) => {
+const iso = (d) => (d ? d.toISOString().slice(0, 10) : null);
+// Kurumun tüm öğrencileri + plan + durum (liste, rapor ve Excel ortak kullanır)
+async function loadStandings(req) {
   const rows = await query(`SELECT u.Id, u.FullName, u.Username, u.StudentNo, c.Name AS ClassName, u.IsDisabled,
       f.TotalFee, f.Installments, f.FirstDueDate, f.ParentName, f.ParentPhone, f.Phone,
       ISNULL((SELECT SUM(p.Amount) FROM dbo.FeePayments p WHERE p.UserId=u.Id AND p.VoidedAt IS NULL), 0) AS Paid
     FROM dbo.Users u LEFT JOIN dbo.Classes c ON c.Id=u.ClassId LEFT JOIN dbo.StudentFees f ON f.UserId=u.Id
     WHERE u.Role='student' AND u.InstitutionId=@inst ORDER BY c.Name, u.FullName`, { inst: req.institutionId });
   const today = todayTR();
-  const students = rows.map(s => {
-    const st = standing({ total: Number(s.TotalFee ?? 0), installments: s.Installments ?? 1, firstDue: s.FirstDueDate ? s.FirstDueDate.toISOString().slice(0, 10) : null, paid: Number(s.Paid), today });
-    return { id: s.Id, name: nameOf(s), studentNo: s.StudentNo, className: s.ClassName, isDisabled: !!s.IsDisabled, hasPlan: s.TotalFee != null,
-      parentName: s.ParentName, parentPhone: s.ParentPhone, phone: s.Phone,
-      total: st.total, paid: st.paid, remaining: st.remaining, overdue: st.overdue, nextDue: st.nextDue };
-  });
+  return rows.map(s => ({
+    id: s.Id, name: nameOf(s), studentNo: s.StudentNo, className: s.ClassName, isDisabled: !!s.IsDisabled, hasPlan: s.TotalFee != null,
+    parentName: s.ParentName, parentPhone: s.ParentPhone, phone: s.Phone,
+    st: standing({ total: Number(s.TotalFee ?? 0), installments: s.Installments ?? 1, firstDue: iso(s.FirstDueDate), paid: Number(s.Paid), today }),
+  }));
+}
+r.get('/', ...requireOwner, wrap(async (req, res) => {
+  const students = (await loadStandings(req)).map(({ st, ...s }) => ({ ...s, total: st.total, paid: st.paid, remaining: st.remaining, overdue: st.overdue, nextDue: st.nextDue }));
   const sum = (k) => Math.round(students.reduce((a, s) => a + s[k], 0) * 100) / 100;
   res.json({ students, totals: { total: sum('total'), paid: sum('paid'), remaining: sum('remaining'), overdue: sum('overdue'), lateCount: students.filter(s => s.overdue > 0).length } });
+}));
+
+// ---------- Rapor: seçilen ayın tahsilatı + önümüzdeki 14 günün vadeleri + gecikenler ----------
+r.get('/report', ...requireOwner, validate(z.object({ month: z.string().regex(/^\d{4}-\d{2}$/).optional() }), 'query'), wrap(async (req, res) => {
+  const today = todayTR(), month = req.query.month ?? today.slice(0, 7), next = addMonths(month + '-01', 1);
+  const pays = await query(`SELECT p.Amount, p.Method, p.PaidAt FROM dbo.FeePayments p WHERE p.InstitutionId=@inst AND p.VoidedAt IS NULL AND p.PaidAt >= @a AND p.PaidAt < @b`, { inst: req.institutionId, a: month + '-01', b: next });
+  const byMethod = {}, byDay = {}; let total = 0;
+  for (const p of pays) { const a = Number(p.Amount); total += a; byMethod[p.Method] = (byMethod[p.Method] ?? 0) + a; const d = iso(p.PaidAt).slice(8); byDay[d] = (byDay[d] ?? 0) + a; }
+  const r2 = (n) => Math.round(n * 100) / 100, horizon = new Date(Date.parse(today) + 14 * 864e5).toISOString().slice(0, 10);
+  const upcoming = [], late = [];
+  for (const s of await loadStandings(req)) {
+    if (s.isDisabled) continue;
+    for (const t of s.st.schedule) {
+      if (t.rest <= 0 || !t.due) continue;
+      const row = { id: s.id, name: s.name, className: s.className, parentName: s.parentName, parentPhone: s.parentPhone, seq: t.seq, due: t.due, amount: t.rest };
+      if (t.status === 'late') late.push(row); else if (t.due <= horizon) upcoming.push(row);
+    }
+  }
+  const byDue = (a, b) => a.due.localeCompare(b.due);
+  res.json({ month, total: r2(total), count: pays.length, byMethod: Object.fromEntries(Object.entries(byMethod).map(([k, v]) => [k, r2(v)])),
+    byDay: Object.entries(byDay).sort().map(([day, v]) => ({ day: Number(day), amount: r2(v) })), upcoming: upcoming.sort(byDue), late: late.sort(byDue) });
+}));
+
+// ---------- Excel: öğrenci özeti + taksitler + tahsilatlar ----------
+r.get('/export.xlsx', ...requireOwner, wrap(async (req, res) => {
+  const stu = await loadStandings(req);
+  const pays = await query(`SELECT TOP 20000 p.ReceiptNo, CONVERT(char(10), p.PaidAt, 23) AS PaidAt, u.FullName, u.Username, c.Name AS ClassName, p.Amount, p.Method, p.Note, p.CreatedByName, p.VoidedAt, p.VoidReason
+    FROM dbo.FeePayments p JOIN dbo.Users u ON u.Id=p.UserId LEFT JOIN dbo.Classes c ON c.Id=u.ClassId WHERE p.InstitutionId=@inst ORDER BY p.ReceiptNo DESC`, { inst: req.institutionId });
+  const M = { nakit: 'Nakit', havale: 'Havale/EFT', kart: 'Kredi kartı', diger: 'Diğer' }, d = (x) => (x ? x.split('-').reverse().join('.') : '');
+  const ST = { paid: 'Ödendi', late: 'Gecikti', open: 'Bekliyor' };
+  sendXlsx(res, 'ucret-takibi', [
+    { name: 'Öğrenciler', widths: [26, 10, 12, 22, 16, 14, 14, 14, 14, 14], rows: [
+      ['Öğrenci', 'No', 'Sınıf', 'Veli', 'Veli telefonu', 'Toplam (₺)', 'Ödenen (₺)', 'Kalan (₺)', 'Geciken (₺)', 'Sıradaki vade'],
+      ...stu.map(s => [s.name, s.studentNo ?? '', s.className ?? '', s.parentName ?? '', s.parentPhone ?? '', s.st.total, s.st.paid, s.st.remaining, s.st.overdue, d(s.st.nextDue)]),
+      ['TOPLAM', '', '', '', '', ...['total', 'paid', 'remaining', 'overdue'].map(k => Math.round(stu.reduce((a, s) => a + s.st[k], 0) * 100) / 100), ''],
+    ] },
+    { name: 'Taksitler', widths: [26, 12, 6, 12, 14, 14, 12], rows: [
+      ['Öğrenci', 'Sınıf', '#', 'Vade', 'Tutar (₺)', 'Ödenen (₺)', 'Durum'],
+      ...stu.filter(s => s.hasPlan).flatMap(s => s.st.schedule.map(t => [s.name, s.className ?? '', t.seq, d(t.due), t.amount, t.paid, ST[t.status]])),
+    ] },
+    { name: 'Tahsilatlar', widths: [12, 12, 26, 12, 14, 14, 26, 18, 10, 26], rows: [
+      ['Makbuz no', 'Tarih', 'Öğrenci', 'Sınıf', 'Tutar (₺)', 'Şekil', 'Açıklama', 'Alan', 'Durum', 'İptal nedeni'],
+      ...pays.map(p => [String(p.ReceiptNo).padStart(6, '0'), d(p.PaidAt), p.FullName || p.Username, p.ClassName ?? '', Number(p.Amount), M[p.Method] ?? p.Method, p.Note ?? '', p.CreatedByName ?? '', p.VoidedAt ? 'İptal' : 'Geçerli', p.VoidReason ?? '']),
+    ] },
+  ]);
 }));
 
 // ---------- Bir öğrencinin planı, taksit durumu ve tahsilatları ----------

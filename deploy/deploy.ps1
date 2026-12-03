@@ -99,6 +99,31 @@ try {
     } else { Write-Host 'UYARI: sqlcmd ya da DB_NAME bulunamadı, veritabanı yedeği atlandı.' -ForegroundColor Yellow }
   } catch { Write-Host "UYARI: veritabanı yedeği hatası: $_" -ForegroundColor Yellow; $global:LASTEXITCODE = 0 }
 
+  # Günlük otomatik yedek (03:30): dağıtım olmasa da veri korunur. Betik + SYSTEM hesabıyla zamanlanmış görev; son 14 yedek tutulur. En iyi çaba.
+  Step 'Günlük veritabanı yedeği görevi'
+  try {
+    if ($dbName -and $sqlcmd) {
+      $dbDir = Join-Path $AppDir 'backup\db'
+      $bakScript = Join-Path $AppDir 'backup-db.ps1'
+      @"
+`$ErrorActionPreference = 'Continue'
+`$f = Join-Path '$dbDir' ('$dbName-daily-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.bak')
+New-Item -ItemType Directory -Force -Path '$dbDir' | Out-Null
+& '$($sqlcmd.Source)' -S localhost -E -C -b -Q "BACKUP DATABASE [$dbName] TO DISK=N'`$f' WITH INIT, CHECKSUM, COMPRESSION" *>> '$log\backup.log'
+if (`$LASTEXITCODE -eq 0) { Get-ChildItem '$dbDir' -Filter '$dbName-daily-*.bak' | Sort-Object LastWriteTime -Descending | Select-Object -Skip 14 | Remove-Item -Force -ErrorAction SilentlyContinue; "`$(Get-Date -Format s) OK `$f" >> '$log\backup.log' }
+else { "`$(Get-Date -Format s) HATA kod `$LASTEXITCODE" >> '$log\backup.log' }
+"@ | Set-Content -LiteralPath $bakScript -Encoding UTF8
+      $q2 = "IF SUSER_ID(N'NT AUTHORITY\SYSTEM') IS NULL CREATE LOGIN [NT AUTHORITY\SYSTEM] FROM WINDOWS WITH DEFAULT_DATABASE=[$dbName]; USE [$dbName]; IF USER_ID(N'NT AUTHORITY\SYSTEM') IS NULL CREATE USER [NT AUTHORITY\SYSTEM] FOR LOGIN [NT AUTHORITY\SYSTEM]; ALTER ROLE db_backupoperator ADD MEMBER [NT AUTHORITY\SYSTEM];"
+      & $sqlcmd.Source -S localhost -E -C -b -Q $q2 | Out-Host
+      $global:LASTEXITCODE = 0
+      $act = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$bakScript`""
+      $trg = New-ScheduledTaskTrigger -Daily -At 3:30am
+      $pr  = New-ScheduledTaskPrincipal -UserId 'NT AUTHORITY\SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+      Register-ScheduledTask -TaskName 'AurenDbBackup' -Action $act -Trigger $trg -Principal $pr -Force | Out-Null
+      Write-Host 'Günlük yedek görevi (AurenDbBackup) kayıtlı: her gün 03:30.'
+    }
+  } catch { Write-Host "UYARI: günlük yedek görevi kurulamadı: $_" -ForegroundColor Yellow; $global:LASTEXITCODE = 0 }
+
   Step 'Veritabanı migrasyonları'
   npm run migrate
   if ($LASTEXITCODE -ne 0) { throw 'migrate başarısız' }
