@@ -8,15 +8,24 @@ import { useLoad } from '../lib/useLoad.js';
 
 const ROLE = { student: 'Öğrenci', teacher: 'Öğretmen', owner: 'Yönetici' };
 // Platform sahibi: bir kurumun tamamı (sınıflar + kişiler), salt okunur
-function Detail({ id }) {
+function Detail({ id, inst, onCreds }) {
   const { data, error } = useLoad(`/admin/institutions/${id}/detail`);
+  const [msg, setMsg] = useState('');
+  const resetPw = async (p) => {
+    if (!confirm(`${p.fullName || p.username} için yeni geçici şifre üretilsin mi? Eski şifre ve açık oturumlar geçersiz olur.`)) return;
+    setMsg('');
+    try { const o = await post(`/admin/users/${p.id}/reset-password`); onCreds({ title: `Şifre sıfırlandı · ${inst.name}`, url: `${location.origin}/k/${inst.slug}`, rows: [{ id: o.id, fullName: o.fullName || o.username, username: o.username, password: o.password }] }); }
+    catch (x) { setMsg(x.message); }
+  };
   if (error) return <p className="p-4 text-xs text-red-300">{error}</p>;
   if (!data) return <p className="p-4 text-xs text-slate-500">Yükleniyor…</p>;
   return (
     <div className="space-y-4 p-4 text-xs">
       <div className="flex flex-wrap gap-2">{data.classes.map(c => <span key={c.id} className={clsx('badge bg-white/[0.06] text-slate-300', c.archived && 'opacity-50')}>{c.name} · {c.students} öğrenci · {c.exams} deneme</span>)}{data.classes.length === 0 && <span className="text-slate-500">Sınıf yok</span>}</div>
-      <div className="max-h-80 overflow-auto"><table className="w-full text-left"><thead><tr className="stat-label"><th className="py-1.5 pr-3">Ad</th><th className="pr-3">Kullanıcı</th><th className="pr-3">Rol</th><th className="pr-3">Sınıf</th><th className="pr-3">No</th><th className="pr-3">Deneme</th><th>Son giriş</th></tr></thead>
-        <tbody>{data.people.map(p => <tr key={p.id} className={clsx('border-t border-white/[0.05]', p.disabled && 'opacity-50')}><td className="py-1.5 pr-3 text-slate-200">{p.fullName || '—'}</td><td className="pr-3 font-mono">{p.username}</td><td className="pr-3">{ROLE[p.role] ?? p.role}</td><td className="pr-3">{p.className || '—'}</td><td className="pr-3">{p.studentNo || '—'}</td><td className="pr-3">{p.exams}</td><td>{p.lastLogin ?? (p.mustChangePassword ? 'bekliyor' : '—')}</td></tr>)}</tbody></table></div>
+      <div className="max-h-80 overflow-auto"><table className="w-full text-left"><thead><tr className="stat-label"><th className="py-1.5 pr-3">Ad</th><th className="pr-3">Kullanıcı</th><th className="pr-3">Rol</th><th className="pr-3">Sınıf</th><th className="pr-3">No</th><th className="pr-3">Deneme</th><th className="pr-3">Son giriş</th><th /></tr></thead>
+        <tbody>{data.people.map(p => <tr key={p.id} className={clsx('border-t border-white/[0.05]', p.disabled && 'opacity-50')}><td className="py-1.5 pr-3 text-slate-200">{p.fullName || '—'}</td><td className="pr-3 font-mono">{p.username}</td><td className="pr-3">{ROLE[p.role] ?? p.role}</td><td className="pr-3">{p.className || '—'}</td><td className="pr-3">{p.studentNo || '—'}</td><td className="pr-3">{p.exams}</td><td className="pr-3">{p.lastLogin ?? (p.mustChangePassword ? 'bekliyor' : '—')}</td>
+          <td className="py-1 text-right"><button className="btn-ghost !px-2.5 !py-1 text-xs" onClick={() => resetPw(p)}><KeyRound size={12} />Şifre</button></td></tr>)}</tbody></table></div>
+      {msg && <p role="alert" className="text-red-300">{msg}</p>}
     </div>);
 }
 
@@ -72,7 +81,7 @@ export default function InstitutionsTab() {
                 <button className="btn-ghost !px-3 !py-1.5 text-xs" onClick={() => resetOwner(i)}><KeyRound size={12} />Yönetici şifresi</button>{' '}
                 <button className="btn-ghost !px-3 !py-1.5 text-xs" onClick={() => { if (i.isActive && !confirm(`${i.name} pasife alınırsa tüm kullanıcıları anında çıkış yapar. Devam edilsin mi?`)) return; patch(i, { isActive: !i.isActive }); }}>{i.isActive ? 'Pasife al' : 'Etkinleştir'}</button>
               </td>
-            </tr>{open === i.id && <tr className="border-t border-white/[0.05] bg-white/[0.02]"><td colSpan={7}><Detail id={i.id} /></td></tr>}</Fragment>))}</tbody>
+            </tr>{open === i.id && <tr className="border-t border-white/[0.05] bg-white/[0.02]"><td colSpan={7}><Detail id={i.id} inst={i} onCreds={setCreds} /></td></tr>}</Fragment>))}</tbody>
         </table></div>)}
     </Item>
   </>);

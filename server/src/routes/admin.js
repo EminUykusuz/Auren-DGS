@@ -161,6 +161,19 @@ r.post('/institutions/:id/reset-owner', validate(idParam, 'params'), wrap(async 
   res.json({ username: o.Username, password: pw });
 }));
 
+// Kurumdaki herhangi bir kişinin (yönetici, öğretmen, öğrenci) şifresini sıfırla. Yeni şifre yalnızca bir kez döner;
+// kişi ilk girişte değiştirir. Parola değişince açık oturumları da düşer (JWT'deki parola parmak izi).
+// Platform yöneticileri ve kuruma bağlı olmayan bireysel hesaplar kapsam dışı (onlar e-postayla sıfırlar).
+r.post('/users/:id/reset-password', validate(idParam, 'params'), wrap(async (req, res) => {
+  const [u] = await query(`SELECT Id, Username, FullName, IsAdmin, InstitutionId FROM dbo.Users WHERE Id=@id`, { id: req.params.id });
+  if (!u) return res.status(404).json({ error: 'Bulunamadı' });
+  if (u.IsAdmin) return res.status(400).json({ error: 'Platform yöneticisinin şifresi buradan sıfırlanamaz' });
+  if (!u.InstitutionId) return res.status(400).json({ error: 'Yalnızca kuruma bağlı hesaplar sıfırlanabilir' });
+  const pw = genPassword(10);
+  await query(`UPDATE dbo.Users SET PasswordHash=@h, MustChangePassword=1 WHERE Id=@id`, { h: await bcrypt.hash(pw, 10), id: u.Id });
+  res.json({ id: u.Id, username: u.Username, fullName: u.FullName ?? '', password: pw });
+}));
+
 // ---------- Platform sahibi: her şeyi gör (salt okunur, kurum süzgeci yok) ----------
 const round2 = (v) => (v == null ? null : Math.round(Number(v) * 100) / 100);
 const hiddenMail = (e) => (/@ogrenci\.invalid$/i.test(e ?? '') ? '' : e);
