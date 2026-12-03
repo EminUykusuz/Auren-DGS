@@ -30,19 +30,33 @@ const sessionSchema = z.object({
   examType, part: partParam, subjectKey: z.string().max(20), topicKey: z.string().max(60),
   durationMinutes: z.number().int().min(1).max(1440),
   questionsSolved: cnt, correctCount: cnt, wrongCount: cnt, studyDate: date,
+  errors: z.array(z.object({ reason: z.enum(['dikkat', 'islem', 'konu', 'sure', 'formul', 'diger']), count: z.number().int().min(1).max(5000) }).strict()).max(6).optional(),
 }).strict().refine(d => d.correctCount + d.wrongCount <= d.questionsSolved, { message: 'Doğru + yanlış, çözülen sorudan fazla olamaz', path: ['questionsSolved'] });
+
+// Oturumdaki neden dağılımı: nedenler tekil olmalı, toplamları o oturumun yanlışını aşamaz
+const sessErrOk = (errors = [], wrong) => new Set(errors.map(e => e.reason)).size === errors.length && errors.reduce((t, e) => t + e.count, 0) <= wrong;
 
 r.get('/sessions', wrap(async (req, res) => {
   const part = req.query.part === undefined ? null : resolvePart(req, res, String(req.query.part)); if (req.query.part !== undefined && !part) return;
   const rows = await query(`SELECT TOP 200 Id, ExamPart, SubjectKey, TopicKey, DurationMinutes, QuestionsSolved, CorrectCount, WrongCount, CONVERT(char(10),StudyDate,23) AS StudyDate
     FROM dbo.StudySessions WHERE UserId=@me AND ExamType=@x AND (@p IS NULL OR ExamPart=@p) ORDER BY StudyDate DESC, Id DESC`, { me: req.userId, x: req.examType, p: part });
-  res.json({ examType: req.examType, part, sessions: rows.map(x => ({ ...x, Net: net(x.CorrectCount, x.WrongCount, WRONG_DIV[req.examType]) })) });
+  const errs = rows.length ? await query(`SELECT e.SessionId, e.Reason, e.Cnt FROM dbo.StudySessionErrors e JOIN dbo.StudySessions s ON s.Id=e.SessionId WHERE s.UserId=@me AND s.ExamType=@x`, { me: req.userId, x: req.examType }) : [];
+  res.json({ examType: req.examType, part, sessions: rows.map(x => ({ ...x, Net: net(x.CorrectCount, x.WrongCount, WRONG_DIV[req.examType]),
+    Errors: errs.filter(e => e.SessionId === x.Id).map(e => ({ reason: e.Reason, count: e.Cnt })) })) });
+}));
+
+// Çalışmalardaki yanlış nedenleri: ders ve neden kırılımı (konu çalışmasında nerede takıldığını gösterir)
+r.get('/sessions/error-summary', wrap(async (req, res) => {
+  const rows = await query(`SELECT s.SubjectKey AS Subject, e.Reason, SUM(e.Cnt) AS Total FROM dbo.StudySessionErrors e JOIN dbo.StudySessions s ON s.Id=e.SessionId WHERE s.UserId=@me AND s.ExamType=@x GROUP BY s.SubjectKey, e.Reason`, { me: req.userId, x: req.examType });
+  const [w] = await query(`SELECT COALESCE(SUM(WrongCount),0) AS W FROM dbo.StudySessions WHERE UserId=@me AND ExamType=@x`, { me: req.userId, x: req.examType });
+  res.json({ examType: req.examType, rows: rows.map(x => ({ subject: x.Subject, reason: x.Reason, total: x.Total })), categorized: rows.reduce((t, x) => t + x.Total, 0), totalWrong: w.W });
 }));
 
 r.post('/sessions', validate(sessionSchema), wrap(async (req, res) => {
   const d = req.body, x = req.examType;
   const part = resolvePart(req, res, d.part); if (!part) return;
   if (!topicOk(x, part, d.subjectKey, d.topicKey)) return badTopic(res);
+  if (!sessErrOk(d.errors, d.wrongCount)) return res.status(400).json({ error: 'Geçersiz veri', details: [{ path: 'errors', message: 'Hata nedenleri toplamı yanlış sayısını aşamaz' }] });
   const id = await tx(async q => {
     const [row] = await q(`INSERT INTO dbo.StudySessions (UserId,ExamType,ExamPart,SubjectKey,TopicKey,DurationMinutes,QuestionsSolved,CorrectCount,WrongCount,StudyDate)
       OUTPUT INSERTED.Id VALUES (@me,@x,@pt,@s,@t,@dur,@qs,@c,@w,CAST(@d AS date))`,
@@ -55,9 +69,22 @@ r.post('/sessions', validate(sessionSchema), wrap(async (req, res) => {
       WHEN NOT MATCHED THEN INSERT (UserId,ExamType,ExamPart,SubjectKey,TopicKey,Status,CompletedQuestions)
         VALUES (@me,@x,@pt,@s,@t, CASE WHEN @qs >= 100 THEN 'completed' ELSE 'in_progress' END, @qs);`,
       { me: req.userId, x, pt: part, s: d.subjectKey, t: d.topicKey, qs: d.questionsSolved });
+    for (const e of d.errors ?? []) await q(`INSERT INTO dbo.StudySessionErrors (SessionId, Reason, Cnt) VALUES (@id,@r,@c)`, { id: row.Id, r: e.reason, c: e.count });
     return row.Id;
   });
   res.status(201).json({ id });
+}));
+
+// Mevcut oturumun yanlış nedenlerini sonradan düzenle
+r.put('/sessions/:id/errors', validate(idParam, 'params'), validate(z.object({ errors: z.array(z.object({ reason: z.enum(['dikkat', 'islem', 'konu', 'sure', 'formul', 'diger']), count: z.number().int().min(1).max(5000) }).strict()).max(6) }).strict()), wrap(async (req, res) => {
+  const [s] = await query(`SELECT WrongCount FROM dbo.StudySessions WHERE Id=@id AND UserId=@me`, { id: req.params.id, me: req.userId });
+  if (!s) return res.status(404).json({ error: 'Bulunamadı' });
+  if (!sessErrOk(req.body.errors, s.WrongCount)) return fail(res, 'errors', 'Hata nedenleri toplamı yanlış sayısını aşamaz');
+  await tx(async q => {
+    await q(`DELETE FROM dbo.StudySessionErrors WHERE SessionId=@id`, { id: req.params.id });
+    for (const e of req.body.errors) await q(`INSERT INTO dbo.StudySessionErrors (SessionId, Reason, Cnt) VALUES (@id,@r,@c)`, { id: req.params.id, r: e.reason, c: e.count });
+  });
+  res.json({ ok: true });
 }));
 
 r.delete('/sessions/:id', validate(idParam, 'params'), wrap(async (req, res) => {

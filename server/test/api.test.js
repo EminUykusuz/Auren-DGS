@@ -78,6 +78,21 @@ test('çalışma oturumu doğrulama + ilerleme', async () => {
   assert.equal(p.CompletedQuestions, 40); assert.equal(p.Status, 'in_progress');
 });
 
+test('çalışma oturumu: yanlış nedenleri (toplam yanlışı aşamaz, tekil, sonradan düzenlenir, özet)', async () => {
+  const s = { subjectKey: 'matematik', topicKey: 'ebob-ekok', durationMinutes: 30, questionsSolved: 20, correctCount: 14, wrongCount: 6, studyDate: new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10) };
+  assert.equal((await A.call('POST', '/sessions', { ...s, errors: [{ reason: 'dikkat', count: 4 }, { reason: 'konu', count: 3 }] })).status, 400, 'toplam 7 > 6 yanlış');
+  assert.equal((await A.call('POST', '/sessions', { ...s, errors: [{ reason: 'dikkat', count: 2 }, { reason: 'dikkat', count: 2 }] })).status, 400, 'aynı neden iki kez');
+  const ok = await A.call('POST', '/sessions', { ...s, errors: [{ reason: 'dikkat', count: 4 }, { reason: 'islem', count: 2 }] });
+  assert.equal(ok.status, 201);
+  const mine = (await A.call('GET', '/sessions')).json.sessions.find(x => x.Id === ok.json.id);
+  assert.deepEqual(mine.Errors.map(e => e.reason + e.count).sort(), ['dikkat4', 'islem2']);
+  assert.equal((await A.call('PUT', `/sessions/${ok.json.id}/errors`, { errors: [{ reason: 'formul', count: 7 }] })).status, 400);
+  assert.equal((await A.call('PUT', `/sessions/${ok.json.id}/errors`, { errors: [{ reason: 'formul', count: 5 }] })).status, 200);
+  const sum = (await A.call('GET', '/sessions/error-summary')).json;
+  assert.ok(sum.rows.some(r => r.subject === 'matematik' && r.reason === 'formul' && r.total >= 5));
+  assert.equal((await A.call('DELETE', `/sessions/${ok.json.id}`)).status, 200, 'neden kayıtlı oturum silinebilir');
+});
+
 test('arkadaşlık akışı + Anti-IDOR', async () => {
   const bId = (await B.call('GET', '/auth/me')).json.user.id;
   assert.equal((await A.call('GET', `/compare/${bId}`)).status, 404);
