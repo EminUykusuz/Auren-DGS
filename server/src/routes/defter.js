@@ -41,7 +41,7 @@ r.get('/:id/photo', validate(idParam, 'params'), wrap(async (req, res) => {
   res.set({ 'Content-Type': p.PhotoMime, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=3600', 'Content-Disposition': 'inline' }).send(p.Photo);
 }));
 
-const createSchema = z.object({ ...base, examType: z.enum(['DGS', 'YKS', 'LGS']).optional(), part: z.string().max(3).optional(), photo: z.string().max(520_000).optional() }).strict();
+const createSchema = z.object({ ...base, examType: z.enum(['DGS', 'YKS', 'LGS', 'SAT']).optional(), part: z.string().max(3).optional(), photo: z.string().max(520_000).optional() }).strict();
 r.post('/', validate(createSchema), wrap(async (req, res) => {
   const d = req.body, x = req.examType;
   const part = d.part ?? defaultPartOf(x);

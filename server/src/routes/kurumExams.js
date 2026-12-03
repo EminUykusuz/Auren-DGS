@@ -34,7 +34,7 @@ r.get('/', ...requireStaff, wrap(async (req, res) => {
 }));
 
 const createSchema = z.object({
-  examType: z.enum(['DGS', 'YKS', 'LGS']), part: z.string().max(3), examName: z.string().trim().min(2).max(60),
+  examType: z.enum(['DGS', 'YKS', 'LGS', 'SAT']), part: z.string().max(3), examName: z.string().trim().min(2).max(60),
   examDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), classId: z.number().int().positive().nullish(),
 }).strict();
 r.post('/', ...requireStaff, validate(createSchema), wrap(async (req, res) => {

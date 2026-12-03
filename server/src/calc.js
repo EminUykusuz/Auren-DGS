@@ -2,9 +2,10 @@
 // Kayan nokta hatasını önlemek için çeyrek (×4) tamsayı aritmetiği kullanılır.
 export const MAX_Q = 50; // DGS bölümü başına soru (geriye dönük uyum)
 
-// div: kaç yanlış bir doğruyu götürür (DGS/YKS 4, LGS 3). 4 için sonuç her zaman 0.25'in katıdır; 3 için 2 haneye yuvarlanır.
+// div: kaç yanlış bir doğruyu götürür (DGS/YKS 4, LGS 3, SAT sonsuz = götürmez). 4 için sonuç her zaman 0.25'in katıdır; 3 için 2 haneye yuvarlanır.
 export function net(correct, wrong, div = 4) {
   if (![correct, wrong].every(Number.isInteger) || correct < 0 || wrong < 0) throw new RangeError('Geçersiz sayı');
+  if (div === Infinity) return correct;   // SAT: yanlış puan götürmez
   if (div === 4) return (correct * 4 - wrong) / 4;
   return Math.round((correct - wrong / div) * 100) / 100;
 }
