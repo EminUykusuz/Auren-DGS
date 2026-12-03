@@ -7,6 +7,7 @@ import { Page, Item, Title } from '../components/ui.jsx';
 import SortTable from '../components/SortTable.jsx';
 import PartTabs from '../components/PartTabs.jsx';
 import ReasonEditor from '../components/ReasonEditor.jsx';
+import NumInput from '../components/NumInput.jsx';
 import { REASONS, REASON_LABEL, sumOf } from '../lib/reasons.js';
 
 
@@ -17,7 +18,6 @@ export default function Study() {
   const load = () => get('/sessions' + q()).then(r => setList(r.sessions));
   useEffect(() => { load(); }, []);
   const set = (k, v) => setF(p => ({ ...p, [k]: v }));
-  const num = k => e => set(k, e.target.value === '' ? 0 : Math.max(0, parseInt(e.target.value, 10) || 0));
   const invalid = f.correctCount + f.wrongCount > f.questionsSolved || sumOf(why) > f.wrongCount;
 
   const submit = async (e) => {
@@ -54,10 +54,10 @@ export default function Study() {
               <select id="t" value={f.topicKey} onChange={e => set('topicKey', e.target.value)}>
                 {G[f.subjectKey].map(g => <optgroup key={g.group} label={g.group}>{g.topics.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}</optgroup>)}</select></div>
             <div className="grid grid-cols-2 gap-3">
-              <div><label htmlFor="m">Süre (dk)</label><input id="m" type="number" min={1} max={1440} value={f.durationMinutes} onChange={e => set('durationMinutes', Math.max(1, parseInt(e.target.value, 10) || 1))} /></div>
-              <div><label htmlFor="q">Çözülen soru</label><input id="q" type="number" min={0} value={f.questionsSolved} onChange={num('questionsSolved')} /></div>
-              <div><label htmlFor="c">Doğru</label><input id="c" type="number" min={0} value={f.correctCount} onChange={num('correctCount')} /></div>
-              <div><label htmlFor="w">Yanlış</label><input id="w" type="number" min={0} value={f.wrongCount} onChange={num('wrongCount')} /></div>
+              <div><label htmlFor="m">Süre (dk)</label><NumInput id="m" min={1} max={1440} value={f.durationMinutes} onChange={v => set('durationMinutes', v)} /></div>
+              <div><label htmlFor="q">Çözülen soru</label><NumInput id="q" max={5000} value={f.questionsSolved} onChange={v => set('questionsSolved', v)} /></div>
+              <div><label htmlFor="c">Doğru</label><NumInput id="c" max={5000} value={f.correctCount} onChange={v => set('correctCount', v)} /></div>
+              <div><label htmlFor="w">Yanlış</label><NumInput id="w" max={5000} value={f.wrongCount} onChange={v => set('wrongCount', v)} /></div>
             </div>
             {f.wrongCount > 0 && <ReasonEditor title="Neden yanlış yaptın?" wrong={f.wrongCount} value={why} onChange={setWhy} />}
             <div className="flex items-center justify-between pt-1">

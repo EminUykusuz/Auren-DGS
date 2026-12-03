@@ -7,6 +7,7 @@ import clsx from 'clsx';
 import { Page, Item, Title } from '../components/ui.jsx';
 import Pomodoro from '../components/Pomodoro.jsx';
 import PartTabs from '../components/PartTabs.jsx';
+import NumInput from '../components/NumInput.jsx';
 
 const KEY = 'dgs_timer_v1';
 const pad = n => String(n).padStart(2, '0');
@@ -42,7 +43,6 @@ function Stopwatch() {
       setAcc(0); setSince(null); setQ({ questionsSolved: 0, correctCount: 0, wrongCount: 0 }); setMsg(`${minutes} dk kaydedildi ✓`);
     } catch (e) { setMsg(e.message); }
   };
-  const num = k => e => setQ(p => ({ ...p, [k]: Math.max(0, parseInt(e.target.value, 10) || 0) }));
 
   return (
     <>
@@ -61,9 +61,9 @@ function Stopwatch() {
         <div className="lg:col-span-2"><label htmlFor="t">Konu</label>
           <select id="t" value={topicKey} onChange={e => setTopic(e.target.value)}>
             {G[subjectKey].map(g => <optgroup key={g.group} label={g.group}>{g.topics.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}</optgroup>)}</select></div>
-        <div><label htmlFor="qs">Çözülen soru</label><input id="qs" type="number" min={0} value={q.questionsSolved} onChange={num('questionsSolved')} /></div>
-        <div><label htmlFor="qc">Doğru</label><input id="qc" type="number" min={0} value={q.correctCount} onChange={num('correctCount')} /></div>
-        <div><label htmlFor="qw">Yanlış</label><input id="qw" type="number" min={0} value={q.wrongCount} onChange={num('wrongCount')} /></div>
+        <div><label htmlFor="qs">Çözülen soru</label><NumInput id="qs" max={5000} value={q.questionsSolved} onChange={v => setQ(p => ({ ...p, questionsSolved: v }))} /></div>
+        <div><label htmlFor="qc">Doğru</label><NumInput id="qc" max={5000} value={q.correctCount} onChange={v => setQ(p => ({ ...p, correctCount: v }))} /></div>
+        <div><label htmlFor="qw">Yanlış</label><NumInput id="qw" max={5000} value={q.wrongCount} onChange={v => setQ(p => ({ ...p, wrongCount: v }))} /></div>
         {bad && <p className="text-xs text-red-300 sm:col-span-3">Doğru + yanlış, çözülen sorudan fazla olamaz</p>}
       </Item>
     </>

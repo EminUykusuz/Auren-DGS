@@ -8,6 +8,7 @@ import { useExam, useExamCfg } from '../store.js';
 import { Page, Item, Title } from '../components/ui.jsx';
 import SortTable from '../components/SortTable.jsx';
 import ReasonEditor from '../components/ReasonEditor.jsx';
+import NumInput from '../components/NumInput.jsx';
 import { REASONS, REASON_LABEL, SERIES_COLORS, toMap, toList, sumOf } from '../lib/reasons.js';
 
 const NetTrend = lazy(() => import('../components/ExamCharts.jsx').then(m => ({ default: m.NetTrend })));
@@ -16,7 +17,7 @@ const ChartSkeleton = () => <div className="h-[240px]" role="status" aria-label=
 
 const Field = ({ id, label, value, onChange, max }) => (
   <div><label htmlFor={id}>{label}</label>
-    <input id={id} type="number" min={0} max={max} value={value} onChange={e => onChange(Math.min(max, Math.max(0, parseInt(e.target.value, 10) || 0)))} /></div>
+    <NumInput id={id} max={max} value={value} onChange={onChange} /></div>
 );
 
 // Mevcut denemenin yanlış nedenlerini inceleme/düzenleme penceresi (yalnızca yanlışı olan bölümler)
