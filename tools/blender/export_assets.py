@@ -24,7 +24,8 @@ def export(root, name):
     path = os.path.join(OUT, name)
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_apply=True, export_yup=True,
                               export_materials='EXPORT', export_image_format='AUTO', export_cameras=False, export_lights=False,
-                              export_animations=False, export_extras=False, export_texcoords=True, export_normals=True)
+                              export_animations=False, export_extras=False, export_texcoords=True, export_normals=True,
+                              export_meshopt_compression_enable=True)   # Blender'ın kendi meshopt'u (EXT_meshopt_compression); istemci MeshoptDecoder ile açar
     print(name, os.path.getsize(path) // 1024, 'KB')
 
 

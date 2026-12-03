@@ -4,7 +4,7 @@
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Group, Mesh, Vector3, Euler, SRGBColorSpace, ACESFilmicToneMapping, PCFSoftShadowMap,
   HemisphereLight, DirectionalLight, PMREMGenerator, MeshStandardMaterial, MeshPhysicalMaterial, MeshBasicMaterial, ShadowMaterial,
-  PlaneGeometry, CylinderGeometry, CircleGeometry, SpriteMaterial, Sprite, AdditiveBlending, BufferGeometry, BufferAttribute,
+  PlaneGeometry, CylinderGeometry, CircleGeometry, TorusGeometry, SpriteMaterial, Sprite, AdditiveBlending, BufferGeometry, BufferAttribute,
 } from 'three';
 import { makeLoader } from './models.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -56,7 +56,7 @@ function drawSheet(g) {
   }
 }
 
-const label = (r, text, w = 512, h = 192, color = '#eafff7') => { const t = canvasTex(w, h, (g) => { g.font = `800 120px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = color; g.fillText(text, w / 2, h / 2); }, r); const s = new Sprite(new SpriteMaterial({ map: t, transparent: true, depthWrite: false })); s.scale.set(1.6, 0.6, 1); return s; };
+const label = (r, text, w = 512, h = 192, color = '#eafff7') => { const t = canvasTex(w, h, (g) => { g.font = `800 120px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = color; g.fillText(text, w / 2, h / 2); }, r); const s = new Sprite(new SpriteMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false })); s.scale.set(1.6, 0.6, 1); return s; };
 
 /* ---- Defter geometrisi ölçüleri (Blender ile aynı: tools/blender/book2.py) ---- */
 const W = 3.0, D = 4.0, TOP = 0.45, COVER_Y = 0.485, TABLE_COVER_Y = 0.035, COVER_TOP_OPEN = 0.0715;
@@ -72,9 +72,11 @@ function makePage(frontTex, backTex) {
     for (let i = 0; i < NSEG; i++) { const a = i * 2, b = a + 1, c = a + 2, d = a + 3; if (back) idx.push(a, b, c, b, d, c); else idx.push(a, c, b, b, c, d); }
     g.setAttribute('position', new BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('uv', new BufferAttribute(uv, 2)); g.setIndex(idx); return g;
   };
-  const mat = (map) => new MeshStandardMaterial({ map, roughness: 0.88 });
+  // emissiveMap: kâğıt ve yazı, ışığa/tonlamaya rağmen net ve sıcak kalır (gri, "ölü" sayfa görünümünü önler)
+  const mat = (map) => new MeshStandardMaterial({ map, roughness: 0.88, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.32 });
   const front = new Mesh(mkGeo(false), mat(frontTex)), back = new Mesh(mkGeo(true), mat(backTex));
-  front.castShadow = true; front.receiveShadow = true; back.receiveShadow = true; front.frustumCulled = back.frustumCulled = false;
+  // Sayfalar arası mesafe birkaç binde bir birim: gölge haritası bu ölçekte yazıyı kırpıp bozar → sayfalar gölge ALMAZ (yalnız düşürür)
+  front.castShadow = true; front.receiveShadow = false; back.receiveShadow = false; front.frustumCulled = back.frustumCulled = false;
   const g = new Group(); g.add(front, back);
   let lastK = -1;
   g.userData.pose = (k, y0, y1) => {
@@ -109,7 +111,7 @@ export async function mountStory(container) {
   Object.assign(key.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 30 }); scene.add(key);
   const gov = governor(renderer, key, { onChange: () => { resize(); scene.traverse((o) => { [].concat(o.material || []).forEach((m) => { m.needsUpdate = true; }); }); render(last); } });
   const rim = new DirectionalLight(0x22d3ee, 1.4); rim.position.set(-6, 3, -5); scene.add(rim);
-  const camera = new PerspectiveCamera(32, 1, 0.1, 80);
+  const camera = new PerspectiveCamera(32, 1, 0.5, 80);
 
   const ground = new Mesh(new PlaneGeometry(60, 60), new ShadowMaterial({ opacity: 0.55 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
   const glow = new Mesh(new CircleGeometry(5.2, 48), new MeshBasicMaterial({ map: glowTexture(renderer), transparent: true, opacity: 0.4, blending: AdditiveBlending, depthWrite: false })); glow.rotation.x = -Math.PI / 2; glow.position.y = 0.004; scene.add(glow);
@@ -139,7 +141,7 @@ export async function mountStory(container) {
   const SHW = 2.6, SHD = SHW * (SH / SW), SHT = 0.014;
   const paperSide = new MeshStandardMaterial({ color: 0xf3e7ea, roughness: 0.9 });
   const sheetG = new Group(); scene.add(sheetG);
-  const sheet = new Mesh(new RoundedBoxGeometry(SHW, SHT, SHD, 2, 0.005), [paperSide, paperSide, new MeshStandardMaterial({ map: sheetTex, roughness: 0.82 }), paperSide, paperSide, paperSide]);
+  const sheet = new Mesh(new RoundedBoxGeometry(SHW, SHT, SHD, 2, 0.005), [paperSide, paperSide, new MeshStandardMaterial({ map: sheetTex, roughness: 0.82, emissive: 0xffffff, emissiveMap: sheetTex, emissiveIntensity: 0.3 }), paperSide, paperSide, paperSide]);
   sheet.position.y = SHT / 2; sheet.castShadow = true; sheet.receiveShadow = true; sheetG.add(sheet);
   const bubbleXY = (r, c) => { const [px, py] = cellXY(r, c); return [(px / SW - 0.5) * SHW, (py / SH - 0.5) * SHD]; };
   const markMat = new MeshStandardMaterial({ color: 0x14202a, roughness: 0.3, metalness: 0.45 }), markGeo = new CylinderGeometry(0.056, 0.056, 0.006, 28);
@@ -151,7 +153,8 @@ export async function mountStory(container) {
   const VALS = [62.5, 68, 71.25, 74.5, 78.5], barMats = VALS.map((_, i) => new MeshPhysicalMaterial({ color: i === 4 ? 0x10d99a : 0x0f7a62, roughness: 0.3, clearcoat: 0.6, emissive: i === 4 ? 0x0a8f66 : 0x041a14, emissiveIntensity: i === 4 ? 0.5 : 0.2 }));
   const barH = VALS.map((v) => (v - 50) * 0.085), barGeo = new RoundedBoxGeometry(0.62, 1, 0.62, 4, 0.08);
   const barMeshes = VALS.map((v, i) => { const m = new Mesh(barGeo, barMats[i]); m.position.x = (i - 2) * 0.95; m.castShadow = true; m.receiveShadow = true; chart.add(m); return m; });
-  const plate = new Mesh(new CylinderGeometry(3.1, 3.2, 0.12, 64), new MeshPhysicalMaterial({ color: 0x0c2a2b, roughness: 0.35, metalness: 0.4, clearcoat: 0.5 })); plate.position.y = 0.06; plate.receiveShadow = true; plate.castShadow = true; chart.add(plate);
+  const plate = new Mesh(new CylinderGeometry(3.1, 3.2, 0.12, 64), new MeshPhysicalMaterial({ color: 0x0a3a33, roughness: 0.42, metalness: 0.2, clearcoat: 0.6, emissive: 0x04281f, emissiveIntensity: 0.5 })); plate.position.y = 0.06; plate.receiveShadow = true; plate.castShadow = true; chart.add(plate);
+  const rimRing = new Mesh(new TorusGeometry(3.12, 0.028, 12, 120), new MeshBasicMaterial({ color: 0x34d399, toneMapped: false })); rimRing.rotation.x = Math.PI / 2; rimRing.position.y = 0.122; chart.add(rimRing);   // ışıklı kenar
   const labels = VALS.map((v, i) => { const s = label(renderer, String(v).replace('.', ','), 512, 192, i === 4 ? '#7dffd2' : '#cfeee3'); s.scale.set(0.95, 0.36, 1); s.position.x = (i - 2) * 0.95; chart.add(s); return s; });
   const badge = label(renderer, '+16,0 net', 768, 192, '#7dffd2'); badge.scale.set(2.2, 0.55, 1); chart.add(badge);
   chart.visible = false;
@@ -172,7 +175,8 @@ export async function mountStory(container) {
     bookG.rotation.y = lerp(-0.9, -0.05, intro) - e1 * 0.4; bookG.visible = e1 < 0.995;
     coverPivot.rotation.z = open * Math.PI; coverPivot.position.set(-0.1 * Math.sin(Math.PI * open), lerp(COVER_Y, TABLE_COVER_Y, open), 0);
     const sp = lerp(1, 0.15, smooth((open - 0.3) / 0.4)); for (const p of spine) { p.o.scale.y = p.sy * sp; p.o.position.y = p.y * sp; }
-    const hl = 0.006 * smooth((open - 0.9) / 0.1) + 0.004 * (k0 + k1);
+    // Sol yığının üstü, çevrilen İLK sayfanın (endY(0) ≈ +0.011) her zaman altında kalmalı; yoksa sayfa yığına gömülüp yazısı kırpılır
+    const hl = 0.006 * smooth((open - 0.9) / 0.1) + 0.0035 * k0;
     leftStack.visible = hl > 0.0008; leftStack.scale.y = Math.max(0.0005, hl); leftStack.position.y = COVER_TOP_OPEN + Math.max(0.0005, hl) / 2;
     pages[0].userData.pose(k0, START_Y[0], endY(0)); pages[1].userData.pose(k1, START_Y[1], endY(1));
 
@@ -203,8 +207,9 @@ export async function mountStory(container) {
     chart.rotation.y = lerp(-0.7, -0.15, ease(s.bars));
 
     // kamera: defter → form (yukarıdan) → grafik
-    const portrait = aspect < 0.9, fitD = 2.35 / (0.2867 * aspect), px = lerp(1.0, 0, ease(clamp01(s.flip1 * 1.3))), wideA = Math.max(wide * 1.12, 1.55 / aspect);
-    const A = portrait ? [px, fitD * 0.8, fitD * 0.6, px, 0.1, 0.1] : [0.3, 6.6 * wideA, 7.6 * wideA, 0, 0.1, 0.1], B = [0, 8.6 * wide, 5.4 * wide, 0, 0, 0.2], C = [0.3, 5.8 * wide, 11.8 * wide, 0, 1.3, 0];
+    // dik ekranda defter önce tek sayfa (sağ) kadrajlanır; sayfa çevrilince çift sayfa açılımı (≈2x genişlik) sığsın diye kamera geri çekilir
+    const portrait = aspect < 0.9, fitD = 2.35 / (0.2867 * aspect), pk = ease(clamp01(s.flip1 * 1.3)), px = lerp(1.0, 0, pk), pf = lerp(1, 1.5, pk), wideA = Math.max(wide * 1.12, 1.55 / aspect);
+    const A = portrait ? [px, fitD * 0.8 * pf, fitD * 0.6 * pf, px, 0.1, 0.1] : [0.3, 6.6 * wideA, 7.6 * wideA, 0, 0.1, 0.1], B = [0, 8.6 * wide, 5.4 * wide, 0, 0, 0.2], C = [0.3, 5.8 * wide, 11.8 * wide, 0, 1.3, 0];
     const k2 = ease(s.s2), m = (i) => lerp(lerp(A[i], B[i], e1), C[i], k2);
     camera.position.set(m(0), m(1), m(2)); camera.lookAt(m(3), m(4), m(5));
     glow.material.opacity = 0.36;

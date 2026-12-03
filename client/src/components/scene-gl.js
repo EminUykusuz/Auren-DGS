@@ -32,14 +32,19 @@ export const pagesTexture = (r) => canvasTex(64, 256, (g, w, h) => {
 }, r, [1, 3]);
 
 export function coverTexture(r, { bg, ink, title, sub }) {
-  return canvasTex(768, 540, (g, w, h) => {
+  // 2x çözünürlük: büyük ekranda yazı pürüzsüz kalır; yaldız efekti = koyu gölge + açık kenar (kabartma)
+  return canvasTex(1536, 1080, (g, w, h) => {
+    g.scale(2, 2); w /= 2; h /= 2;
     g.fillStyle = bg; g.fillRect(0, 0, w, h);
     g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, 0, 56, h);                         // sırt kıvrımı
     g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(56, 0, 10, h);
-    g.strokeStyle = ink; g.globalAlpha = 0.85; g.lineWidth = 5; g.strokeRect(120, 70, w - 190, h - 140); g.globalAlpha = 1;
-    g.fillStyle = ink; g.font = `800 150px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(title, 120 + (w - 190) / 2, h / 2 - 28);
-    g.font = `600 34px ${FONT}`; g.globalAlpha = 0.8; g.fillText(sub, 120 + (w - 190) / 2, h / 2 + 76); g.globalAlpha = 1;
-    for (let i = 0; i < 5000; i++) { g.fillStyle = `rgba(${i % 2 ? '255,255,255' : '0,0,0'},${Math.random() * 0.035})`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); }   // kâğıt dokusu
+    for (let y = 0; y < h; y += 3) for (let x = 0; x < w; x += 3) { g.fillStyle = (x + y) % 6 ? 'rgba(0,0,0,.035)' : 'rgba(255,255,255,.035)'; g.fillRect(x, y, 2, 2); }   // bez dokusu
+    g.strokeStyle = ink; g.globalAlpha = 0.9; g.lineWidth = 4; g.strokeRect(120, 70, w - 190, h - 140); g.lineWidth = 1.5; g.strokeRect(130, 80, w - 210, h - 160); g.globalAlpha = 1;
+    const cx = 120 + (w - 190) / 2;
+    const stamp = (txt, y, font) => { g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(0,0,0,.35)'; g.fillText(txt, cx + 1.5, y + 2); g.fillStyle = 'rgba(255,255,255,.25)'; g.fillText(txt, cx - 0.8, y - 1); g.fillStyle = ink; g.fillText(txt, cx, y); };
+    stamp(title, h / 2 - 28, `800 160px ${FONT}`);
+    g.globalAlpha = 0.85; stamp(sub, h / 2 + 80, `600 36px ${FONT}`); g.globalAlpha = 1;
+    for (let i = 0; i < 3000; i++) { g.fillStyle = `rgba(${i % 2 ? '255,255,255' : '0,0,0'},${Math.random() * 0.03})`; g.fillRect(Math.random() * w, Math.random() * h, 1.5, 1.5); }
   }, r);
 }
 
@@ -80,7 +85,7 @@ function makeBook(r, { w, h, d, color, ink, title, sub }) {
   const bot = new Mesh(new RoundedBoxGeometry(w, 0.055, d, 3, 0.022), coverMat); bot.position.y = -h / 2 + 0.0275;
   const spine = new Mesh(new RoundedBoxGeometry(0.1, h, d, 3, 0.03), coverMat); spine.position.x = -w / 2 + 0.05;
   const label = new Mesh(new PlaneGeometry(w - 0.02, d - 0.02), new MeshStandardMaterial({ map: coverTexture(r, { bg: '#' + color.toString(16).padStart(6, '0'), ink, title, sub }), roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-  label.rotation.x = -Math.PI / 2; label.position.y = h / 2 + 0.0005;
+  label.rotation.x = -Math.PI / 2; label.position.y = h / 2 + 0.003;   // kapağa çok yakın düzlem derinlik çakışmasıyla titrer/kaybolur → belirgin aralık
   for (const m of [pages, top, bot, spine]) { m.castShadow = true; m.receiveShadow = true; }
   label.receiveShadow = true;
   g.add(pages, top, bot, spine, label);
@@ -134,7 +139,7 @@ export function mountScene(container, { reduced = false } = {}) {
   const rim = new DirectionalLight(0x22d3ee, 1.5); rim.position.set(-6, 3.5, -5); scene.add(rim);
   const fill = new DirectionalLight(0x10b981, 0.5); fill.position.set(-4, 1.5, 6); scene.add(fill);
 
-  const camera = new PerspectiveCamera(30, 1, 0.1, 60);
+  const camera = new PerspectiveCamera(30, 1, 1, 60);   // yakın düzlem büyük: derinlik hassasiyeti ince katmanlarda (kapak yazısı) çakışmayı önler
   const world = new Group(); scene.add(world);
 
   // zemin: gölgeyi yakalar + marka renginde yumuşak ışıma
