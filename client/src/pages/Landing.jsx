@@ -10,7 +10,7 @@ import JsonLd from '../components/JsonLd.jsx';
 import LegalLinks from '../components/LegalLinks.jsx';
 import { SITE, DEFAULT_DESC } from '../hooks/useSEO.js';
 import { net, fmt } from '../lib/api.js';
-import { EST, partMax, partNet, approxScore } from '../lib/estimate.js';
+import { EST, partMax, partNet, approxScore, satTotal } from '../lib/estimate.js';
 import '../landing.css';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -27,7 +27,7 @@ const FAQ = [
   ['Fiyat', 'Auren Study ücretsiz mi?', 'Evet. Hesap açmak ve bireysel özelliklerin tümünü kullanmak ücretsizdir.'],
   ['Hibrit', 'İkisine birden hazırlanabilir miyim?', 'Kayıtta hibrit hesabı seç. DGS ve YKS modüllerini birlikte açar; üst çubuktan tek dokunuşla geçersin. Verilerin her sınav için ayrı tutulur.'],
   ['LGS', 'LGS’ye de hazırlanabilir miyim?', 'Evet. LGS hesabında 90 soruluk altı dersli deneme girişi, 3 yanlışın 1 doğruyu götürdüğü net hesabı, müfredat ve geri sayım hazırdır. LGS hesabı DGS ve YKS ile karışmaz.'],
-  ['Geçiş', 'Sınav türümü sonra değiştirebilir miyim?', 'DGS, YKS ve hibrit arasında Ayarlar sayfasından geçebilirsin; mevcut verilerin silinmez. LGS ayrı bir hesap türüdür.'],
+  ['Geçiş', 'Sınav türümü sonra değiştirebilir miyim?', 'DGS, YKS ve hibrit arasında Ayarlar sayfasından geçebilirsin; mevcut verilerin silinmez. LGS ayrı bir hesap türüdür; SAT’a Ayarlar’dan geçebilirsin, verilerin ayrı tutulur.'],
   ['Netler', 'TYT ve AYT netlerim karışır mı?', 'Karışmaz. Karşılaştırma ve trend grafikleri TYT ile AYT için ayrı çalışır.'],
   ['Arkadaş', 'Arkadaşlarımla nasıl yarışırım?', 'Kullanıcı adıyla arkadaş ekle. Haftalık puan; seçili sınavdaki çalışma süren, çözdüğün soru sayısı ve deneme netlerinden oluşur.'],
   ['Puan', 'Puan tahmini kesin mi?', 'Hayır; yaklaşık bir göstergedir. Gerçek puan, sınavın zorluğuna ve adayların genel başarısına göre ÖSYM ya da MEB tarafından hesaplanır.'],
@@ -45,7 +45,7 @@ const LD = {
   ],
 };
 
-const PARTS = [['DGS', EST.DGS.parts.DGS], ['TYT', EST.YKS.parts.TYT], ['AYT', EST.YKS.parts.AYT], ['LGS', EST.LGS.parts.LGS]];
+const PARTS = [['DGS', EST.DGS.parts.DGS], ['TYT', EST.YKS.parts.TYT], ['AYT', EST.YKS.parts.AYT], ['LGS', EST.LGS.parts.LGS], ['SAT', EST.SAT.parts.SAT]];
 
 /* ---- Kart yüzeyi: panelin .card sınıfı ---- */
 const Card = ({ className = '', children, ...p }) => <div className={`card ${className}`} {...p}>{children}</div>;
@@ -139,7 +139,7 @@ function Calc() {
         <div data-reveal>
           <p className="stat-label mb-4 !text-accent">Net hesabı</p>
           <h2 id="calc-h" className="text-4xl font-semibold leading-[1.05] tracking-[-0.03em] text-slate-50 md:text-5xl">Kendi netini şimdi hesapla.</h2>
-          <p className="mt-5 max-w-md text-[15px] leading-relaxed text-slate-400">Doğru ve yanlış sayını yaz. {div === 3 ? 'Her üç yanlış bir doğruyu götürür' : 'Her dört yanlış bir doğruyu götürür'}; Auren Study bunu senin yerine hesaplar, yaklaşık puanı da gösterir.</p>
+          <p className="mt-5 max-w-md text-[15px] leading-relaxed text-slate-400">Doğru ve yanlış sayını yaz. {def.sat ? 'SAT’ta yanlış puan götürmez' : div === 3 ? 'Her üç yanlış bir doğruyu götürür' : 'Her dört yanlış bir doğruyu götürür'}; Auren Study bunu senin yerine hesaplar, yaklaşık puanı da gösterir.</p>
           <div className="mt-7 inline-flex rounded-full border border-white/10 bg-white/[0.04] p-1" role="tablist" aria-label="Sınav bölümü">
             {PARTS.map(([l], i) => (
               <button key={l} role="tab" type="button" aria-selected={k === i} onClick={() => setK(i)}
@@ -163,7 +163,7 @@ function Calc() {
             })}</tbody>
           </table>
           <div className="flex items-center justify-between gap-4 border-t border-white/[0.08] bg-white/[0.03] px-5 py-4" aria-live="polite">
-            <div><div className="stat-label">Toplam net / {max}</div><div className="mt-0.5 text-xs text-slate-400">Yaklaşık puan {total > 0 ? fmt(Math.round(approxScore(total, max) * 10) / 10) : '—'}</div></div>
+            <div><div className="stat-label">Toplam net / {max}</div><div className="mt-0.5 text-xs text-slate-400">{def.sat ? `Tahmini SAT puanı ${total > 0 ? satTotal(mine['Reading & Writing'].c, mine['Math'].c) + ' / 1600' : '—'}` : `Yaklaşık puan ${total > 0 ? fmt(Math.round(approxScore(total, max) * 10) / 10) : '—'}`}</div></div>
             <div className="stat-value !text-4xl text-accent">{fmt(total)}</div>
           </div>
         </Card>
@@ -269,7 +269,7 @@ function Features() {
 
 /* ---- Nasıl çalışır: kaydırdıkça dolan çizgi ---- */
 const STEPS = [
-  ['Sınavını seç', 'DGS, YKS ya da LGS; istersen DGS ile YKS birlikte. Panel, müfredat ve istatistikler buna göre açılır.'],
+  ['Sınavını seç', 'DGS, YKS, LGS ya da SAT; istersen DGS ile YKS birlikte. Panel, müfredat ve istatistikler buna göre açılır.'],
   ['Denemeni kaydet', 'Doğru ve yanlışını gir, hata nedenini işaretle. Analiz kendiliğinden oluşur.'],
   ['Süreni say', 'Zamanlayıcıyla çalışma oturumların kaydedilir; haftalık ilerlemen görünür.'],
   ['Gelişimini izle', 'Trendini takip et, zayıf konunu bul, arkadaşlarınla haftalık sırada yarış.'],
@@ -452,7 +452,7 @@ export default function Landing() {
         <section className="relative pb-16 pt-32 md:pb-24 md:pt-40" aria-labelledby="hero-h" data-hero>
           <div className={`${wrap} grid items-center gap-14 lg:grid-cols-[minmax(0,6fr)_minmax(0,6fr)] lg:gap-10`}>
             <div>
-              <p className="badge mb-6 border border-white/10 bg-white/[0.05] text-slate-300" data-hero-fade>DGS · YKS · LGS</p>
+              <p className="badge mb-6 border border-white/10 bg-white/[0.05] text-slate-300" data-hero-fade>DGS · YKS · LGS · SAT</p>
               <h1 id="hero-h" className="text-[clamp(2.9rem,7.4vw,5.9rem)] font-semibold leading-[0.96] tracking-[-0.04em] text-slate-50">
                 <span className="block overflow-hidden pb-[0.08em]"><span className="block" data-line>Denemelerin</span></span>
                 <span className="block overflow-hidden pb-[0.08em]"><span className="block text-accent" data-line>konuşuyor.</span></span>
@@ -492,7 +492,7 @@ export default function Landing() {
         <div className={`${wrap} grid gap-8 md:grid-cols-[minmax(0,1fr)_auto] md:items-start`}>
           <div>
             <div className="flex items-center gap-2.5 text-[15px] font-semibold text-slate-50"><Logo size={24} />Auren Study</div>
-            <p className="mt-2 max-w-sm text-sm text-slate-400">DGS, YKS ve LGS hazırlığı için çalışma ve deneme takip sistemi.</p>
+            <p className="mt-2 max-w-sm text-sm text-slate-400">DGS, YKS, LGS ve SAT hazırlığı için çalışma ve deneme takip sistemi.</p>
           </div>
           <ul className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-slate-300">
             <li><Link to="/giris" className="hover:text-accent">Giriş yap</Link></li><li><Link to="/kurum-giris" className="hover:text-accent">Kurum girişi</Link></li><li><Link to="/kayit" className="hover:text-accent">Kayıt ol</Link></li><li><a href="#dershane" className="hover:text-accent">Dershaneler için</a></li>

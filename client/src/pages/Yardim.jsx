@@ -15,9 +15,9 @@ export default function Yardim() {
         <Steps items={inKurum ? [
           ['Bilgilerinle gir', 'Kurumunun verdiği kullanıcı adı ve geçici şifreyle kurumunun giriş adresinden gir.'],
           ['Şifreni değiştir', 'İlk girişte kendi şifreni belirlemen istenir. Sonra bu şifreyle girersin.'],
-          ['Sınavını kontrol et', 'Panel, müfredat ve istatistikler hesabının sınav türüne (DGS, YKS veya LGS) göre açılır. Yanlış görünüyorsa kurum yöneticine söyle.'],
+          ['Sınavını kontrol et', 'Panel, müfredat ve istatistikler hesabının sınav türüne (DGS, YKS, LGS veya SAT) göre açılır. Yanlış görünüyorsa kurum yöneticine söyle.'],
         ] : [
-          ['Hesap aç', 'Kayıt ol sayfasında kullanıcı adı ve e-posta ile hesabını oluştur; sınavını (DGS, YKS, LGS veya DGS ile YKS birlikte) seç.'],
+          ['Hesap aç', 'Kayıt ol sayfasında kullanıcı adı ve e-posta ile hesabını oluştur; sınavını (DGS, YKS, LGS, SAT veya DGS ile YKS birlikte) seç.'],
           ['Sınav tarihini gir', 'Ayarlar sayfasından sınav tarihini yazarsan panelde geri sayım görünür.', '/ayarlar', 'Ayarlar'],
         ]} />
       </Block>
@@ -25,7 +25,7 @@ export default function Yardim() {
       <Block icon={ClipboardCheck} title="Denemeni kaydet (Denemeler)" intro="Her deneme bittiğinde sonucunu gir; gelişimin buradan takip edilir.">
         <Steps items={[
           ['Deneme bilgilerini yaz', 'Denemeler sayfasında deneme adını, tarihini ve bölümünü (ör. TYT, AYT) seç.', '/denemeler', 'Denemeler'],
-          ['Doğru ve yanlış sayını gir', 'Her ders için doğru ve yanlış sayını yaz. Net kendiliğinden hesaplanır: DGS, TYT ve AYT\'de 4 yanlış 1 doğruyu, LGS\'de 3 yanlış 1 doğruyu götürür.'],
+          ['Doğru ve yanlış sayını gir', 'Her ders için doğru ve yanlış sayını yaz. Net kendiliğinden hesaplanır: DGS, TYT ve AYT\'de 4 yanlış 1 doğruyu, LGS\'de 3 yanlış 1 doğruyu götürür; SAT\'ta yanlış puan götürmez.'],
           ['Hata nedenini işaretle', 'Yanlışlarının nedenini (dikkat, işlem, formül, konu, süre ya da diğer) belirt. Panel hangi nedenle puan kaybettiğini sayılarla gösterir.'],
         ]} />
       </Block>

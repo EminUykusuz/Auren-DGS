@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Trash2, ListChecks, X } from 'lucide-react';
 import clsx from 'clsx';
 import { get, post, put, del, net, wrongDiv, fmt, today } from '../lib/api.js';
+import { satTotal } from '../lib/estimate.js';
 import { useExam, useExamCfg } from '../store.js';
 import { Page, Item, Title } from '../components/ui.jsx';
 import SortTable from '../components/SortTable.jsx';
@@ -147,10 +148,10 @@ export default function Exams() {
                 </div>
               </details>)}
             <div className="flex items-center justify-between">
-              <div className="text-sm text-slate-400">Toplam net <span className="num ml-1 text-2xl font-semibold text-slate-50">{fmt(total)}</span></div>
+              <div className="text-sm text-slate-400">Toplam net <span className="num ml-1 text-2xl font-semibold text-slate-50">{fmt(total)}</span>{mode === 'SAT' && <span className="mt-0.5 block text-xs text-slate-500">Tahmini SAT puanı <span className="num font-semibold text-accent">{satTotal(R.reading.correct, R.math.correct)}</span> / 1600</span>}</div>
               <button className="btn" disabled={anyBad || !meta.examName.trim()}>Kaydet</button>
             </div>
-            <p className="text-xs text-slate-500">{mode === 'LGS' ? '3 yanlış 1 doğruyu götürür: Net = Doğru − Yanlış ÷ 3' : '4 yanlış 1 doğruyu götürür: Net = Doğru − Yanlış × 0,25'} · kayıtta sunucu yeniden hesaplar</p>
+            <p className="text-xs text-slate-500">{mode === 'LGS' ? '3 yanlış 1 doğruyu götürür: Net = Doğru − Yanlış ÷ 3' : mode === 'SAT' ? 'Yanlış puan götürmez: Net = Doğru. Tahmini SAT puanı yalnızca kaba bir göstergedir' : '4 yanlış 1 doğruyu götürür: Net = Doğru − Yanlış × 0,25'} · kayıtta sunucu yeniden hesaplar</p>
             {err && <p role="alert" className="text-xs text-red-300">{err}</p>}
           </form>
         </Item>

@@ -5,8 +5,13 @@ import { get } from '../lib/api.js';
 import { Item } from './ui.jsx';
 import { useExam } from '../store.js';
 
-// Kullanıcı tarih girmediyse tahmini tarih: DGS → bir sonraki 19 Temmuz, YKS → Haziran'ın 3. cumartesi, LGS → Haziran'ın 2. cumartesi; ÖSYM kesin tarihi açıklayınca Ayarlar'dan güncellenir
+// Kullanıcı tarih girmediyse tahmini tarih: DGS → bir sonraki 19 Temmuz, YKS → Haziran'ın 3. cumartesi, LGS → Haziran'ın 2. cumartesi, SAT → bir sonraki SAT cumartesisi; ÖSYM kesin tarihi açıklayınca Ayarlar'dan güncellenir
 function estimate(mode, now = new Date()) {
+  if (mode === 'SAT') {   // SAT yılda ~7 kez, hep cumartesi: Mart 2., Mayıs 1., Haziran 1., Ağustos 4., Ekim 1., Kasım 1., Aralık 1. cumartesi (tahmini; kesin tarih Ayarlar'dan girilir)
+    const nth = (y, m, n) => { const d = new Date(y, m, 1); d.setDate(1 + ((6 - d.getDay() + 7) % 7) + (n - 1) * 7); return d; };
+    const y = now.getFullYear();
+    return [y, y + 1].flatMap(yy => [[2, 2], [4, 1], [5, 1], [7, 4], [9, 1], [10, 1], [11, 1]].map(([m, n]) => nth(yy, m, n))).find(d => d > now);
+  }
   const at = y => { if (mode === 'DGS') return new Date(y, 6, 19); if (mode === 'LGS') { const l = new Date(y, 5, 1); l.setDate(1 + ((6 - l.getDay() + 7) % 7) + 7); return l; } const d = new Date(y, 5, 1); d.setDate(1 + ((6 - d.getDay() + 7) % 7) + 14); return d; };
   const t = at(now.getFullYear()); return t > now ? t : at(now.getFullYear() + 1);
 }
