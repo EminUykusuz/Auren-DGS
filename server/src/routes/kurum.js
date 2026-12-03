@@ -249,6 +249,28 @@ r.patch('/students/:id', ...requireStaff, validate(idParam, 'params'), validate(
   res.json({ ok: true });
 }));
 
+// Numarası olmayan öğrencilere (kapsamdaki, isteğe bağlı sınıf) kurum içinde benzersiz, art arda numara atar: optik okuyucu öğrenciyi numarasından tanır.
+// Numaralar 6 haneli forma sığmalı (1-999999). Mevcut en büyük sayısal numaranın devamından başlar.
+r.post('/students/assign-numbers', ...requireStaff, validate(z.object({ classId: z.number().int().positive().nullish() }).strict()), wrap(async (req, res) => {
+  const classId = req.body.classId ?? null;
+  if (classId && !(await classIsMine(req, classId))) return res.status(404).json({ error: 'Sınıf bulunamadı' });
+  const out = await tx(async q => {
+    const [m] = await q(`SELECT ISNULL(MAX(CAST(StudentNo AS int)), 0) AS Max FROM dbo.Users WITH (UPDLOCK, HOLDLOCK) WHERE InstitutionId=@inst AND Role='student' AND StudentNo IS NOT NULL AND StudentNo NOT LIKE '%[^0-9]%' AND LEN(StudentNo) <= 6`, { inst: req.institutionId });
+    const todo = await q(`SELECT u.Id, u.FullName, u.Username, c.Name AS ClassName FROM dbo.Users u LEFT JOIN dbo.Classes c ON c.Id=u.ClassId
+      WHERE u.Role='student' AND u.StudentNo IS NULL AND ${scopeSql(req)} ${classId ? 'AND u.ClassId=@cls' : ''} ORDER BY c.Name, u.FullName, u.Id`, { ...scopeParams(req), ...(classId ? { cls: classId } : {}) });
+    if (m.Max + todo.length > 999999) { const e = new Error('Numara aralığı (6 hane) yetmiyor'); e.status = 400; throw e; }
+    const assigned = [];
+    for (let i = 0; i < todo.length; i++) {
+      const no = String(m.Max + 1 + i);
+      await q(`UPDATE dbo.Users SET StudentNo=@no WHERE Id=@id AND InstitutionId=@inst AND StudentNo IS NULL`, { no, id: todo[i].Id, inst: req.institutionId });
+      assigned.push({ id: todo[i].Id, fullName: todo[i].FullName || todo[i].Username, className: todo[i].ClassName, studentNo: no });
+    }
+    return assigned;
+  }).catch(e => { if (e.status === 400) return { error: e.message }; throw e; });
+  if (out.error) return res.status(400).json({ error: out.error });
+  res.json({ assigned: out });
+}));
+
 // Şifre sıfırlama: yeni geçici şifre bir kez döner (tekli ya da liste için toplu → yazdırılabilir çıktı)
 r.post('/students/reset-passwords', ...requireStaff, validate(z.object({ studentIds: z.array(z.number().int().positive()).min(1).max(MAX_BULK) }).strict()), wrap(async (req, res) => {
   const ids = [...new Set(req.body.studentIds)];

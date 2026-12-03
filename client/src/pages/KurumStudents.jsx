@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Pencil, Check, X, UserPlus, FileSpreadsheet, Search, KeyRound, ArrowRightLeft, Download, Upload, Loader2, Ban, CircleCheck, TriangleAlert, ClipboardList } from 'lucide-react';
+import { Pencil, Check, X, UserPlus, FileSpreadsheet, Search, KeyRound, ArrowRightLeft, Download, Upload, Loader2, Ban, CircleCheck, TriangleAlert, ClipboardList, Hash, Printer } from 'lucide-react';
 import clsx from 'clsx';
 import { api, get, post } from '../lib/api.js';
 import { useAuth } from '../store.js';
@@ -11,6 +11,23 @@ import Credentials from '../components/Credentials.jsx';
 
 const Err = ({ children }) => children ? <p role="alert" className="rounded-2xl bg-red-500/10 px-3.5 py-2.5 text-xs text-red-300">{children}</p> : null;
 const when = (d) => d ? new Date(d).toLocaleDateString('tr-TR') : '—';
+
+// Sınıf numara listesi: öğrencilere dağıtılır; optik formdaki 6 haneli numara bölümünü doldururken bakarlar
+function printNumberList(rows, instName, title) {
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const w = window.open('', '_blank', 'width=800,height=900'); if (!w) throw new Error('Açılır pencere engellendi; tarayıcıda bu site için izin ver');
+  const list = rows.filter(r => /^\d{1,6}$/.test(r.studentNo ?? '')).sort((a, b) => (a.className ?? '').localeCompare(b.className ?? '', 'tr') || (a.fullName || a.username).localeCompare(b.fullName || b.username, 'tr'));
+  w.document.open();
+  w.document.write(`<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>Öğrenci numaraları</title><style>
+    @page{size:A4;margin:12mm}body{font:13px Arial,Helvetica,sans-serif;color:#111;margin:0}h1{font-size:18px;margin:0 0 2px}p{margin:0 0 10px;color:#444;font-size:12px}
+    table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #ccc;padding:5px 6px;text-align:left}th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#444}
+    td.no{font:700 16px 'Courier New',monospace;letter-spacing:.18em}.bar{background:#f3f4f6;padding:8px 12px;margin-bottom:10px}.bar button{padding:6px 14px;font-size:13px;cursor:pointer;margin-right:6px}@media print{.bar{display:none}}
+  </style></head><body><div class="bar"><button onclick="print()">Yazdır</button><button onclick="close()">Kapat</button></div>
+  <h1>${esc(instName)} · Öğrenci numaraları</h1><p>${esc(title)} — Optik formdaki "Öğrenci No" bölümüne bu 6 haneyi balonlayın (ör. 25 → 000025).</p>
+  <table><thead><tr><th>Sınıf</th><th>Ad soyad</th><th>Optik form numarası</th></tr></thead><tbody>${list.map(r => `<tr><td>${esc(r.className ?? '')}</td><td>${esc(r.fullName || r.username)}</td><td class="no">${esc(r.studentNo.padStart(6, '0'))}</td></tr>`).join('')}</tbody></table>
+  <script>addEventListener('load',()=>setTimeout(()=>print(),300))<\/script></body></html>`);
+  w.document.close();
+}
 
 // ---- Tek öğrenci ----
 function AddOne({ classes, onDone }) {
@@ -111,6 +128,7 @@ export default function Students() {
 
   const classes = (cls.data?.classes ?? []).filter(c => !c.isArchived);
   const students = list.data?.students ?? [];
+  const noNo = students.filter(s => !s.studentNo).length;
   const allSel = students.length > 0 && students.every(s => sel.has(s.id));
   const toggle = (id) => setSel(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const run = async (fn) => { setErr(''); setOk(''); setBusy(true); try { await fn(); } catch (e) { setErr(e.message); } finally { setBusy(false); } };
@@ -142,6 +160,15 @@ export default function Students() {
       </div>
       {mode === 'one' && <AddOne classes={classes} onDone={created} />}
       {mode === 'bulk' && <AddBulk classes={classes} onDone={created} />}
+    </Item>
+
+    <Item className="card flex flex-wrap items-center gap-3">
+      <Hash size={16} className="text-accent" />
+      <p className="mr-auto min-w-[220px] text-sm text-slate-300">{noNo > 0
+        ? <><b className="text-amber-300">{noNo} öğrencinin numarası yok.</b> Optik okuyucu öğrenciyi numarasından tanır; numarasızlar eşleşmez.</>
+        : 'Tüm öğrencilerin numarası var. Optik okuyucu öğrenciyi forma yazdığı numaradan tanır.'}</p>
+      {noNo > 0 && <button className="btn" disabled={busy} onClick={() => { if (confirm(`${noNo} öğrenciye art arda numara atansın mı? (Mevcut numaralara dokunulmaz.)`)) run(async () => { const o = await post('/kurum/students/assign-numbers', { classId: filter && filter !== 'u' ? Number(filter) : null }); setOk(`${o.assigned.length} öğrenciye numara atandı.`); list.reload(); }); }}><Hash size={15} />Otomatik numara ata</button>}
+      <button className="btn-ghost" disabled={busy || students.length === 0} onClick={() => run(async () => printNumberList(students, user.institution.name, filter && filter !== 'u' ? (classes.find(c => String(c.id) === filter)?.name ?? '') : 'Tüm öğrenciler'))}><Printer size={15} />Numara listesi yazdır</button>
     </Item>
 
     {creds && <Item><Credentials rows={creds.rows} title={creds.title} onClose={() => { setCreds(null); setSkipped([]); }} loginUrl={`${location.origin}/k/${user.institution.slug}`} />

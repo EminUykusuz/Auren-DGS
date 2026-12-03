@@ -128,3 +128,17 @@ test('pasif kurum: kullanıcılar anında düşer', async () => {
   assert.equal((await TEA.call('GET', '/kurum/classes')).status, 401);
   await query(`UPDATE dbo.Institutions SET IsActive=1 WHERE Id=@i`, { i: inst1 });
 });
+
+test('otomatik numara: numarasızlara benzersiz numara, mevcut numaralara dokunmaz, kapsam korunur', async () => {
+  const mk = async (fn, ln, no) => (await OWN.call('POST', '/kurum/students', { firstName: fn, lastName: ln, studentNo: no, classId: c1 })).json;
+  const a = await mk('Numara', 'Birinci', '42'), b = await mk('Numara', 'Ikinci', null), c = await mk('Numara', 'Ucuncu', null);
+  assert.ok(a && b && c);
+  assert.equal((await OTHER.call('POST', '/kurum/students/assign-numbers', { classId: c1 })).status, 404, 'başka kurumun sınıfı');
+  const r = await OWN.call('POST', '/kurum/students/assign-numbers', { classId: c1 });
+  assert.equal(r.status, 200);
+  const mine = r.json.assigned.filter(x => [b.id, c.id].includes(x.id)).map(x => Number(x.studentNo)).sort((x, y) => x - y);
+  assert.equal(mine.length, 2); assert.ok(mine[0] > 42 && mine[1] === mine[0] + 1, 'mevcut en büyük numaranın devamı');
+  const again = await OWN.call('POST', '/kurum/students/assign-numbers', { classId: c1 });
+  assert.equal(again.json.assigned.length, 0, 'ikinci çağrı yeni numara üretmez');
+  assert.equal((await OWN.call('GET', '/kurum/students?q=Birinci')).json.students[0].studentNo, '42');
+});
